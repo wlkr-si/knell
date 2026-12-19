@@ -1,0 +1,10 @@
+app = defines["app"]
+files = [app]
+symlinks = {"Applications": "/Applications"}
+icon = app + "/Contents/Resources/Knell.icns"
+background = defines["background"]
+window_rect = ((200, 160), (600, 288))
+icon_locations = {"Knell.app": (150, 150), "Applications": (450, 150)}
+icon_size = 112
+text_size = 13
+format = "UDZO"

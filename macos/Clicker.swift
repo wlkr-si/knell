@@ -13,7 +13,10 @@ final class Clicker {
         didSet {
             if let store { settings.save(to: store) }
             if oldValue.shortcut != settings.shortcut { bindShortcut() }
-            if settings != oldValue, !busy { message = nil }
+            if settings != oldValue, !busy {
+                message = nil
+                updates.reset()
+            }
         }
     }
     private(set) var phase = Phase.idle {
@@ -24,6 +27,7 @@ final class Clicker {
     private(set) var hasEscape = false
     private(set) var clicks: UInt64 = 0
     private(set) var message: String?
+    let updates = Updates()
     @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored var stateChanged: () -> Void = {}
     @ObservationIgnored private let store: UserDefaults?
@@ -116,6 +120,7 @@ final class Clicker {
     }
 
     func action() {
+        updates.reset()
         if busy {
             stop()
             return
@@ -148,6 +153,7 @@ final class Clicker {
     }
 
     private func launch(test: Bool) {
+        updates.reset()
         if !test {
             guard CGPreflightPostEventAccess() else {
                 stop()
@@ -289,6 +295,7 @@ final class Clicker {
     }
 
     func close() {
+        updates.reset()
         stop()
         keys.close()
     }

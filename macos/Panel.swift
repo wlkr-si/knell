@@ -44,6 +44,17 @@ struct Panel: View {
                 .font(.system(size: 23, weight: .semibold))
                 .tracking(-0.7)
                 .accessibilityAddTraits(.isHeader)
+            Button("v\(clicker.updates.version)") { clicker.updates.check() }
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(finish.muted)
+                .padding(.horizontal, 6)
+                .frame(height: 21)
+                .background(finish.inset, in: RoundedRectangle(cornerRadius: 6))
+                .buttonStyle(.plain)
+                .disabled(clicker.busy || clicker.updates.status == .checking)
+                .accessibilityLabel("Check for updates")
+                .accessibilityValue("Version \(clicker.updates.version)")
+                .help("Check for updates on GitHub")
             Spacer()
             HStack(spacing: 7) {
                 Circle()
@@ -258,7 +269,27 @@ private struct ClickDetail: View {
     let clicker: Clicker
 
     var body: some View {
-        Text(clicker.detail)
+        switch clicker.updates.status {
+        case .idle: Text(clicker.detail)
+        case .checking: Text("Checking for updates…")
+        case .current: Text("Knell \(clicker.updates.version) is up to date.")
+        case .available(let version, let url):
+            HStack(spacing: 6) {
+                Text("Knell \(version) is available.")
+                Link("View release ↗", destination: url)
+                    .underline()
+                    .accessibilityLabel("View Knell \(version) on GitHub")
+            }
+        case .unpublished: Text("No public releases yet.")
+        case .offline: Text("You’re offline. Reconnect to check for updates.")
+        case .limited: Text("GitHub is limiting requests. Try again later.")
+        case .failed:
+            HStack(spacing: 6) {
+                Text("Couldn’t check for updates.")
+                Button("Try again") { clicker.updates.check() }
+                    .buttonStyle(.link)
+            }
+        }
     }
 }
 

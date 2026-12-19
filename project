@@ -14,6 +14,10 @@ swift_flags=(-parse-as-library -swift-version 6 -default-isolation MainActor
 app="build/Knell.app"
 bench_sources=(macos/Settings.swift macos/Output.swift scripts/Benchmark.swift)
 
+version() {
+    cargo metadata --no-deps --locked --offline --format-version 1 | plutil -extract packages.0.version raw -o - -
+}
+
 check() {
     cargo fmt --check
     CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo clippy --locked --offline --all-targets -- -D warnings
@@ -22,6 +26,8 @@ check() {
     xcrun swiftc "${swift_flags[@]}" -typecheck -import-objc-header include/knell.h macos/*.swift
     xcrun swiftc "${swift_flags[@]}" -typecheck -import-objc-header include/knell.h "${bench_sources[@]}"
     xcrun swiftc "${swift_flags[@]}" -typecheck macos/Mark.swift scripts/Icon.swift
+    xcrun swiftc "${swift_flags[@]}" -typecheck scripts/DiskImage.swift
+    python3 -m py_compile scripts/package.py scripts/dmg.py
 }
 
 bench() {
@@ -34,12 +40,14 @@ bench() {
 }
 
 build() {
+    local release_version
+    release_version="$(version)"
     cargo build --release --locked --offline
     mkdir -p build/Knell.iconset "$app/Contents/MacOS" "$app/Contents/Resources"
     xcrun swiftc "${swift_flags[@]}" macos/Mark.swift scripts/Icon.swift -o build/icon
     build/icon build/Knell.iconset
     iconutil -c icns build/Knell.iconset -o "$app/Contents/Resources/Knell.icns"
-    cp macos/Info.plist "$app/Contents/Info.plist"
+    plutil -insert CFBundleShortVersionString -string "$release_version" -o "$app/Contents/Info.plist" macos/Info.plist
     xcrun swiftc "${swift_flags[@]}" -O -whole-module-optimization -module-name Knell \
         -import-objc-header include/knell.h macos/*.swift \
         "${CARGO_TARGET_DIR:-target}/release/libknell.a" -framework Carbon -framework AppKit \
@@ -47,6 +55,21 @@ build() {
     codesign --force --options runtime --timestamp=none --sign "${CODE_SIGN_IDENTITY:--}" "$app"
     codesign --verify --strict --verbose=2 "$app"
     printf 'Built %s/%s\n' "$PWD" "$app"
+}
+
+package() {
+    local release_version
+    release_version="$(version)"
+    if [[ "$1" == "release" ]]; then
+        if [[ -z "${SIGNED_APP:-}" ]]; then
+            CODE_SIGN_IDENTITY="${CODE_SIGN_IDENTITY:-Apple Development}" build
+        fi
+    else
+        build
+    fi
+    mkdir -p build
+    xcrun swiftc "${swift_flags[@]}" scripts/DiskImage.swift -o build/disk-image
+    python3 scripts/package.py "$1" "$release_version"
 }
 
 install_app() {
@@ -67,9 +90,11 @@ install_app() {
 }
 
 case "${1:-build}" in
+    version) version ;;
     check) check ;;
     bench) bench ;;
     build) build ;;
     install) install_app ;;
-    *) printf 'Usage: ./project [check|bench|build|install]\n' >&2; exit 2 ;;
+    package|release) package "$1" ;;
+    *) printf 'Usage: ./project [version|check|bench|build|install|package|release]\n' >&2; exit 2 ;;
 esac

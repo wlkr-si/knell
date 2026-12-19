@@ -11,7 +11,7 @@ enum KnellApp {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
     private let clicker = Clicker()
     private var panel: NSWindow?
     private var item: NSStatusItem?
@@ -115,6 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let menu = NSMenu()
             menu.addItem(command("Show Knell", #selector(show)))
             menu.addItem(command("Test Clicks", #selector(test)))
+            menu.addItem(command("Check for Updates…", #selector(checkForUpdates)))
             menu.addItem(.separator())
             menu.addItem(
                 command("Quit Knell", #selector(NSApplication.terminate(_:)), "q", responder: true))
@@ -166,6 +167,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         clicker.tryLocally()
     }
 
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(checkForUpdates) {
+            return !clicker.busy && clicker.updates.status != .checking
+        }
+        return true
+    }
+
+    @objc private func checkForUpdates() {
+        guard !clicker.busy else { return }
+        show()
+        clicker.updates.check()
+    }
+
     @objc private func help() {
         show()
         let dialog = NSAlert()
@@ -201,6 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         app.addItem(
             command(
                 "About Knell", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), responder: true))
+        app.addItem(command("Check for Updates…", #selector(checkForUpdates)))
         app.addItem(.separator())
         let services = NSMenu(title: "Services")
         app.addItem(withTitle: "Services", action: nil, keyEquivalent: "").submenu = services

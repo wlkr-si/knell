@@ -4,23 +4,18 @@
 
 A small, native auto clicker for Mac. Point at a target and press **Control + Shift + Space** to start. Press it again to stop.
 
+[Knell for Mac](https://wlkr.si/knell) · [Releases](https://github.com/wlkr-si/knell/releases) · [Build from source](#build-on-mac)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/knell-dark.png">
   <img src="docs/knell-light.png" alt="Knell after a local test of ten left clicks at ten clicks per second" width="408">
 </picture>
 
-## Build on Mac
+## Install and update
 
-Knell targets macOS 15 or later. Development uses Apple silicon, Xcode 27.2 with Swift 6.4, and [rustup](https://rustup.rs/) with the pinned Rust toolchain. The app uses Apple frameworks and the Rust standard library.
+The Mac download requires Apple silicon and macOS 15 or later. Open the disk image and drag **Knell** to **Applications**. If you choose the ZIP, unzip it and move the app there.
 
-```sh
-git clone https://github.com/wlkr-si/knell.git
-cd knell
-./project install
-open "$HOME/Applications/Knell.app"
-```
-
-This builds a local copy. If you have an Apple development certificate, use `CODE_SIGN_IDENTITY="Apple Development" ./project install` for a consistent signing identity across builds. With the default ad hoc signature, you may need to remove and re-add Knell in Privacy settings after replacing the app.
+Choose **Knell → Check for Updates…**, right-click the menu bar bell, or click the version number. Knell checks GitHub for the latest stable release. If an update is available, choose **View release**, download it, quit Knell and replace the old copy. Knell never installs updates on its own.
 
 ## Try it
 
@@ -43,9 +38,22 @@ Run `./project bench` to measure local throughput and CPU time per pair without 
 
 ## Privacy and development
 
-macOS grants broad control with this permission. Knell uses it to post mouse clicks. Preferences stay on the Mac. There is no network service, telemetry, login item, or keyboard recording.
+macOS grants broad control with this permission. Knell uses it to post mouse clicks. Preferences stay on the Mac. Knell contacts the [GitHub Releases API](https://api.github.com/repos/wlkr-si/knell/releases/latest) only when you request an update check. The request sends no click history or settings. There is no telemetry, login item, or keyboard recording.
 
-Run `./project check` for formatting, linting, property-list validation, and Swift type checking. Run `./project build` to produce `build/Knell.app` without installing it.
+## Build on Mac
+
+Development uses Apple silicon, Xcode 27.2 with Swift 6.4, and [rustup](https://rustup.rs/) with the pinned Rust toolchain. The app uses Apple frameworks and the Rust standard library.
+
+```sh
+git clone https://github.com/wlkr-si/knell.git
+cd knell
+./project install
+open "$HOME/Applications/Knell.app"
+```
+
+This builds a local copy. If you have an Apple development certificate, use `CODE_SIGN_IDENTITY="Apple Development" ./project install` for a consistent signing identity across builds. macOS may ask you to renew permission after an ad hoc rebuild or a switch between local and public signing identities.
+
+Run `./project check` for formatting, linting, property-list validation, and Swift type checking. Run `./project build` to produce `build/Knell.app` without installing it. See [Mac releases](docs/releasing.md) for versioning, local packages, signing and publication.
 
 The [Rust engine](docs/engine.md) owns timing, cancellation, and repeat limits. The current desktop app is macOS only. Windows needs its own input adapter and interface.
 
