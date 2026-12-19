@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from pathlib import Path
 
@@ -130,8 +131,24 @@ def verify():
     (OUT / "SHA256SUMS").write_text("".join(f"{digest(name)}  {name}\n" for name in FILES))
 
 
+def confirm(release_id, wanted, *, draft):
+    for delay in (0, 1, 2, 4, 8):
+        time.sleep(delay)
+        release = json.loads(read("gh", "api", f"{API}/{release_id}"))
+        require(
+            release["tag_name"] == TAG
+            and release["target_commitish"] == COMMIT
+            and not release["prerelease"],
+            "Release metadata changed.",
+        )
+        if release["draft"] == draft and assets(release) == wanted:
+            return release
+    sys.exit("GitHub has not confirmed the verified downloads. Inspect the release before retrying.")
+
+
 def publish():
-    staged = assets(draft())
+    release = draft()
+    staged = assets(release)
     wanted = {name: "sha256:" + digest(name) for name in FILES + ["SHA256SUMS"]}
     require(
         all(wanted.get(name) == sha for name, sha in staged.items()),
@@ -140,7 +157,7 @@ def publish():
     for name in WINDOWS + ["SHA256SUMS"]:
         if name not in staged:
             run("gh", "release", "upload", TAG, "-R", REPO, OUT / name)
-    require(assets(draft()) == wanted, "GitHub draft does not match all verified files.")
+    confirm(release["id"], wanted, draft=True)
     latest = json.loads(read("gh", "api", API + "/latest"))["tag_name"]
     require(
         tuple(map(int, VERSION.split("."))) > tuple(map(int, latest[1:].split("."))),
@@ -161,10 +178,7 @@ def publish():
         "--title",
         f"Knell {VERSION}",
     )
-    live = json.loads(read("gh", "api", API + "/tags/" + TAG))
-    require(
-        not live["draft"] and not live["prerelease"] and assets(live) == wanted, "Verify the public release."
-    )
+    live = confirm(release["id"], wanted, draft=False)
     print(live["html_url"])
 
 

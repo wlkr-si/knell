@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -20,9 +21,35 @@ def check(*args):
     subprocess.run(args, check=True, stdin=subprocess.DEVNULL)
 
 
-def drafts(tag):
+def find_draft(tag, commit):
     items = json.loads(read("gh", "api", f"repos/{REPOSITORY}/releases?per_page=100"))
-    return [item for item in items if item["tag_name"] == tag]
+    matches = [item for item in items if item["tag_name"] == tag]
+    if not matches:
+        return None
+    draft = matches[0]
+    if len(matches) != 1 or not draft["draft"] or draft["prerelease"] or draft["target_commitish"] != commit:
+        sys.exit(f"Refusing to replace an existing release for {tag}.")
+    return draft
+
+
+def staged_files(tag, commit, expected, *, complete=False):
+    for delay in (0, 1, 2, 4, 8):
+        time.sleep(delay)
+        draft = find_draft(tag, commit)
+        if draft is None:
+            continue
+        files = draft["assets"]
+        if any(
+            item["name"] not in expected or (item["digest"] and item["digest"] != expected[item["name"]])
+            for item in files
+        ):
+            sys.exit("Draft assets do not match this Mac build. Nothing published.")
+        staged = {
+            item["name"]: item["digest"] for item in files if item["state"] == "uploaded" and item["digest"]
+        }
+        if len(staged) == len(files) and (not complete or staged == expected):
+            return staged
+    sys.exit(f"GitHub has not confirmed the draft for {tag}. Inspect it, then retry the same push.")
 
 
 def stage(tag, commit, signer):
@@ -36,11 +63,7 @@ def stage(tag, commit, signer):
     notes = Path(f"docs/releases/{version}.md")
     if not notes.is_file() or not notes.read_text().strip():
         sys.exit(f"Missing release notes in {notes}.")
-    existing = drafts(tag)
-    if existing and (
-        len(existing) != 1 or not existing[0]["draft"] or existing[0]["target_commitish"] != commit
-    ):
-        sys.exit(f"Refusing to replace an existing release for {tag}.")
+    existing = find_draft(tag, commit)
     latest = json.loads(read("gh", "api", f"repos/{REPOSITORY}/releases/latest"))["tag_name"]
     if tuple(map(int, version.split("."))) <= tuple(map(int, latest[1:].split("."))):
         sys.exit(f"{tag} must be newer than {latest}.")
@@ -78,21 +101,12 @@ def stage(tag, commit, signer):
             "--notes-file",
             notes,
         )
-    (draft,) = drafts(tag)
-    if not draft["draft"] or draft["target_commitish"] != commit:
-        sys.exit("Draft does not match the tag commit.")
-    staged = {asset["name"]: asset["digest"] for asset in draft["assets"]}
+    expected = {name: "sha256:" + digest for name, digest in digests.items()}
+    staged = staged_files(tag, commit, expected)
     for file in files:
         if file.name not in staged:
             check("gh", "release", "upload", tag, "-R", REPOSITORY, file)
-    (draft,) = drafts(tag)
-    expected = {name: "sha256:" + digest for name, digest in digests.items()}
-    if (
-        not draft["draft"]
-        or draft["target_commitish"] != commit
-        or {asset["name"]: asset["digest"] for asset in draft["assets"]} != expected
-    ):
-        sys.exit("Draft assets do not match this Mac build. Nothing published.")
+    staged_files(tag, commit, expected, complete=True)
     print(f"Verified both signed Mac assets for {tag}. Ready for the release workflow.", file=sys.stderr)
 
 
