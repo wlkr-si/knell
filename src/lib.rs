@@ -83,7 +83,17 @@ impl Run {
             }
             if now < next {
                 let remaining = Duration::from_millis(LEASE_MS - silence);
-                thread::park_timeout((next - now).min(remaining));
+                let delay = (next - now).min(remaining);
+                if cfg!(windows) {
+                    let margin = Duration::from_millis(20);
+                    if delay <= margin {
+                        thread::sleep(delay);
+                    } else {
+                        thread::park_timeout(delay - margin);
+                    }
+                } else {
+                    thread::park_timeout(delay);
+                }
                 continue;
             }
             match emit(clicks + 1) {

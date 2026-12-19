@@ -1,0 +1,31 @@
+#include <windows.h>
+#include "version.h"
+
+101 ICON "Knell.ico"
+1 RT_MANIFEST "Knell.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION KNELL_NUMERIC
+ PRODUCTVERSION KNELL_NUMERIC
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "WLKR.SI"
+      VALUE "FileDescription", "Knell"
+      VALUE "FileVersion", KNELL_VERSION
+      VALUE "InternalName", "Knell"
+      VALUE "OriginalFilename", "Knell.exe"
+      VALUE "ProductName", "Knell"
+      VALUE "ProductVersion", KNELL_VERSION
+      VALUE "LegalCopyright", "Copyright 2026 WLKR.SI"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END
