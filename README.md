@@ -26,7 +26,7 @@ This builds a local copy. If you have an Apple development certificate, use `COD
 
 1. Set **10 clicks / sec** and choose **10 clicks** under Repeat.
 2. Click **Test**. Knell counts mouse-down and mouse-up pairs inside the app and shows the measured rate. A test runs for up to three seconds and never clicks on your desktop.
-3. To click in other apps, choose **Open System Settings**. Under Privacy and Security, turn on **Knell** in **Device Control and Data Access** or **Accessibility**, depending on your macOS version. Authenticate if asked. Wait for **Ready** in Knell.
+3. Choose **Open System Settings**. Under Privacy and Security, turn on **Knell** in **Device Control and Data Access** or **Accessibility**, depending on your macOS version. Authenticate if asked. If Knell still shows **Setup**, quit it with **Command + Q** and reopen it. Look for **Ready**.
 4. Point at the target and use the shortcut, or click **Start in 3s** and move the pointer into position. Clicks follow the pointer.
 
 **To stop**, use the shortcut again or move to the menu bar. Escape also stops a run when available. Closing Knell’s window stops the current run. Use the bell in the menu bar to reopen it, or quit with Command + Q.
