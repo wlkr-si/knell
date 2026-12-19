@@ -23,6 +23,9 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public class KnellWindow {
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint process);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr hwnd, int id);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern IntPtr SendMessageW(IntPtr hwnd, uint msg, IntPtr wParam, [Out] StringBuilder text);
@@ -37,13 +40,21 @@ public class KnellWindow {
 }
 '@
 $process = Start-Process $exe -PassThru
-if (!$process.WaitForInputIdle(10000)) { throw 'Knell did not become ready.' }
-$process.Refresh()
-$handle = $process.MainWindowHandle
-if (!$handle) { throw 'Knell did not open a window.' }
+$startup = [Diagnostics.Stopwatch]::StartNew()
+do {
+    Start-Sleep -Milliseconds 150
+    $process.Refresh()
+    if ($process.HasExited) { throw "Knell exited during launch with code $($process.ExitCode)." }
+    $handle = [KnellWindow]::FindWindow('WLKR.SI.Knell','Knell')
+    [uint32]$ownerId = 0
+    [void][KnellWindow]::GetWindowThreadProcessId($handle, [ref] $ownerId)
+    $ready = $handle -ne [IntPtr]::Zero -and $ownerId -eq $process.Id -and [KnellWindow]::IsWindowVisible($handle)
+} while (!$ready -and $startup.Elapsed.TotalSeconds -lt 15)
+if (!$ready) { throw "Knell has no visible window. Handle $handle, owner $ownerId, app $($process.Id)." }
+Write-Host "Opened Knell on Windows $Arch after $($startup.ElapsedMilliseconds) ms."
 $button = [KnellWindow]::GetDlgItem($handle,112)
 $statusLine = [KnellWindow]::GetDlgItem($handle,114)
-if (!$button -or !$statusLine) { throw 'Missing Knell controls.' }
+if ($button -eq [IntPtr]::Zero -or $statusLine -eq [IntPtr]::Zero) { throw 'Missing Knell controls.' }
 function Save-Panel {
     $bounds = New-Object KnellWindow+Rect
     if (![KnellWindow]::GetClientRect($handle, [ref] $bounds)) { throw 'No client area.' }
