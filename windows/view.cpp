@@ -189,7 +189,8 @@ void Panel::build() {
     if (SUCCEEDED(CoCreateInstance(CLSID_AccPropServices, nullptr, CLSCTX_INPROC_SERVER, IID_IAccPropServices,
                                    reinterpret_cast<void **>(&names)))) {
         auto name = [&](int id, LPCWSTR accessibleName) {
-            names->SetHwndPropStr(control(id), OBJID_CLIENT, CHILDID_SELF, PROPID_ACC_NAME, accessibleName);
+            names->SetHwndPropStr(control(id), static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF, PROPID_ACC_NAME,
+                                  accessibleName);
         };
         name(Rate, L"Click rate or interval");
         name(Limit, L"Number of clicks");
