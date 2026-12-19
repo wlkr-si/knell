@@ -20,8 +20,8 @@ struct Plan {
 impl Plan {
     fn new(value: u32, milliseconds: bool, limit: u64) -> Option<Self> {
         let period = match (milliseconds, value) {
-            (false, 1..=1000) => Duration::from_secs_f64(1.0 / f64::from(value)),
-            (true, 1..=60000) => Duration::from_millis(u64::from(value)),
+            (false, 1..=10_000) => Duration::from_secs_f64(1.0 / f64::from(value)),
+            (true, 1..=60_000) => Duration::from_millis(u64::from(value)),
             _ => return None,
         };
         Some(Self { period, limit })
@@ -54,12 +54,13 @@ impl Run {
         }
     }
 
-    fn elapsed_ms(&self) -> u64 {
-        self.epoch.elapsed().as_millis() as u64
+    fn elapsed_ms(&self, now: Instant) -> u64 {
+        now.duration_since(self.epoch).as_millis() as u64
     }
 
     fn progress(&self) -> Progress {
-        self.last_poll.store(self.elapsed_ms(), Ordering::Release);
+        self.last_poll
+            .store(self.elapsed_ms(Instant::now()), Ordering::Release);
         let state = self.state.load(Ordering::Acquire);
         Progress {
             clicks: self.clicks.load(Ordering::Relaxed),
@@ -75,11 +76,11 @@ impl Run {
                 return STOPPED;
             }
             let last_poll = self.last_poll.load(Ordering::Acquire);
-            let silence = self.elapsed_ms().saturating_sub(last_poll);
+            let now = Instant::now();
+            let silence = self.elapsed_ms(now).saturating_sub(last_poll);
             if silence >= LEASE_MS {
                 return STALLED;
             }
-            let now = Instant::now();
             if now < next {
                 let remaining = Duration::from_millis(LEASE_MS - silence);
                 thread::park_timeout((next - now).min(remaining));
@@ -95,9 +96,8 @@ impl Run {
                 return COMPLETE;
             }
             next += plan.period;
-            let after = Instant::now();
-            if next <= after {
-                next = after + plan.period;
+            if next <= Instant::now() {
+                next = now + plan.period;
             }
         }
     }

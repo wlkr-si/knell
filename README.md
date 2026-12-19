@@ -33,11 +33,13 @@ This builds a local copy. If you have an Apple development certificate, use `COD
 
 ## Controls
 
-- Drag the ruler or type a whole number. The unit menu switches between 1–1,000 clicks per second and intervals of 1–60,000 milliseconds. Conversion rounds to a supported whole number.
+- Drag the ruler or type a whole number. Choose 1–10,000 clicks per second or 1–60,000 milliseconds between clicks. Switching units rounds to a supported whole number.
 - Choose the left, middle, or right button. Repeat until stopped or set a count of up to 9,999,999 clicks.
 - Choose a different global shortcut if the default is in use. On some keyboards, function keys require Fn.
 
-The rate is a target. The receiving app and macOS can limit throughput. Live counts show clicks sent. The local test measures the timing of events that reached Knell’s own receiver.
+The rate is a target. **Test** measures pairs inside Knell. A live run counts pairs sent to macOS. The receiving app can run more slowly and may keep processing clicks after you stop. Start with a small repeat count when trying a higher speed.
+
+Run `./project bench` to measure local throughput and CPU time per pair without clicking the desktop. See [performance measurements](docs/performance.md) for the difference between a local test and clicks received by another Mac app.
 
 ## Privacy and development
 

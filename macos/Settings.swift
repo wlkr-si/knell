@@ -61,14 +61,16 @@ enum Unit: Int, CaseIterable {
 
     var stops: [Int] {
         switch self {
-        case .perSecond: [1, 5, 10, 25, 50, 100, 250, 500, 1000]
-        case .milliseconds: [1, 10, 50, 100, 250, 500, 1000, 5000, 10000, 30000, 60000]
+        case .perSecond: [1, 5, 10, 25, 50, 100, 250, 500, 1000, 2000, 5000, maximum]
+        case .milliseconds: [1, 10, 50, 100, 250, 500, 1000, 5000, 10000, 30000, maximum]
         }
     }
 
-    var maximum: Int { self == .perSecond ? 1000 : 60000 }
+    var maximum: Int { self == .perSecond ? 10_000 : 60_000 }
 
     func position(of value: Int) -> Double {
+        if value <= 1 { return 0 }
+        if value >= maximum { return 1 }
         let scale = stops
         let index = scale.lastIndex { $0 < value } ?? 0
         let fraction = Double(value - scale[index]) / Double(scale[index + 1] - scale[index])

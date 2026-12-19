@@ -28,11 +28,12 @@ final class Clicker {
     @ObservationIgnored var stateChanged: () -> Void = {}
     @ObservationIgnored private let store: UserDefaults?
     @ObservationIgnored private let keys = Shortcuts()
-    @ObservationIgnored private var receiver: ClickReceiver?
+    @ObservationIgnored private let pointer = PointerGuard()
     @ObservationIgnored private var pulse: Timer?
     @ObservationIgnored private var activity: NSObjectProtocol?
     @ObservationIgnored private var deadline = ContinuousClock.now
     @ObservationIgnored private var nextCheck = ContinuousClock.now
+    @ObservationIgnored private var nextDisplay = ContinuousClock.now
 
     init(store: UserDefaults? = .standard) {
         self.store = store
@@ -157,13 +158,9 @@ final class Clicker {
         }
         message = nil
         clicks = 0
-        receiver = test ? ClickReceiver() : nil
-        let zones = GuardZones.current(avoiding: window)
-        let button = settings.button
-        let prepared = Output.active.withLock { driver in
-            driver = Output(button: button, local: test, zones: zones)
-            return driver != nil
-        }
+        if !test { pointer.update(avoiding: window) }
+        let prepared = Output.prepare(
+            button: settings.button, destination: test ? .test : .pointer(pointer))
         let milliseconds = settings.unit == .milliseconds
         var limit = UInt64(settings.limit)
         if test {
@@ -172,7 +169,8 @@ final class Clicker {
         }
         let started = ContinuousClock.now
         deadline = started.advanced(by: .seconds(3))
-        nextCheck = started
+        nextCheck = started.advanced(by: .milliseconds(250))
+        nextDisplay = started
         guard prepared,
             knell_start(UInt32(settings.value), milliseconds, limit, emitClick)
         else {
@@ -202,8 +200,7 @@ final class Clicker {
 
     func checkZones() {
         guard phase == .running else { return }
-        let zones = GuardZones.current(avoiding: window)
-        Output.active.withLock { $0?.zones = zones }
+        pointer.update(avoiding: window)
     }
 
     private func tick() {
@@ -220,22 +217,25 @@ final class Clicker {
         }
         guard busy else { return }
         let result = knell_poll()
-        receiver?.collect()
-        clicks = receiver.map { UInt64($0.received) } ?? result.clicks
         if result.state != Outcome.running.rawValue {
             finish(reason: Outcome(rawValue: result.state) ?? .failed)
             return
         }
-        if phase == .testing, ContinuousClock.now >= deadline {
+        let now = ContinuousClock.now
+        if now >= nextDisplay, clicks != result.clicks {
+            clicks = result.clicks
+            nextDisplay = now.advanced(by: .milliseconds(100))
+        }
+        if phase == .testing, now >= deadline {
             finish(reason: .complete)
         } else if phase == .running {
-            if ContinuousClock.now >= nextCheck {
-                nextCheck = .now.advanced(by: .milliseconds(250))
+            if now >= nextCheck {
+                nextCheck = now.advanced(by: .milliseconds(250))
                 refreshAccess()
                 checkZones()
             }
             guard phase == .running, let point = CGEvent(source: nil)?.location else { return }
-            let status = Output.active.withLock { $0?.zones.check(point) ?? .failed }
+            let status = pointer.check(point)
             if status != .running { finish(reason: status) }
         }
     }
@@ -249,11 +249,8 @@ final class Clicker {
         pulse?.invalidate()
         pulse = nil
         let result = knell_stop()
-        receiver?.collect()
-        clicks = receiver.map { UInt64($0.received) } ?? result.clicks
-        let local = receiver
-        receiver = nil
-        Output.active.withLock { $0 = nil }
+        clicks = result.clicks
+        let local = Output.finish()
         if let activity {
             ProcessInfo.processInfo.endActivity(activity)
             self.activity = nil

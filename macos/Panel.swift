@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Panel: View {
+    private static let mark = Mark.image(size: 41)
     @Bindable var clicker: Clicker
     @State private var focusCount = false
     @Environment(\.colorScheme) private var scheme
@@ -16,7 +17,7 @@ struct Panel: View {
             controls
                 .padding(.top, 20)
                 .disabled(clicker.busy)
-            Text(clicker.detail)
+            ClickDetail(clicker: clicker)
                 .monospacedDigit()
                 .font(.system(size: 12.5))
                 .foregroundStyle(finish.muted)
@@ -36,7 +37,7 @@ struct Panel: View {
 
     private var header: some View {
         HStack(spacing: 7) {
-            Image(nsImage: Mark.image(size: 41))
+            Image(nsImage: Self.mark)
                 .accessibilityHidden(true)
                 .padding(.leading, -4)
             Text("Knell")
@@ -105,9 +106,7 @@ struct Panel: View {
                     .buttonStyle(.plain)
                     .fixedSize()
                     .accessibilityLabel("Repetition")
-                    .accessibilityValue(
-                        clicker.settings.limit == 0 ? "Until stopped" : "\(clicker.settings.limit) clicks"
-                    )
+                    .accessibilityValue(repetition)
                     .help("Repeat until stopped or enter a click count")
                 }
             }
@@ -150,6 +149,14 @@ struct Panel: View {
             shape.fill(finish.panel)
                 .shadow(color: .black.opacity(0.055), radius: 2, y: 1)
             shape.strokeBorder(finish.line, lineWidth: 1)
+        }
+    }
+
+    private var repetition: String {
+        switch clicker.settings.limit {
+        case 0: "Until stopped"
+        case 1: "1 click"
+        default: "\(clicker.settings.limit) clicks"
         }
     }
 
@@ -244,6 +251,14 @@ struct Panel: View {
         case .testing: "Stop test"
         default: "Stop clicking"
         }
+    }
+}
+
+private struct ClickDetail: View {
+    let clicker: Clicker
+
+    var body: some View {
+        Text(clicker.detail)
     }
 }
 
