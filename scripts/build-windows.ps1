@@ -54,7 +54,7 @@ Push-Location windows
 try {
     rc.exe /nologo /i "$build" /fo "$build\Knell.res" Knell.rc
     if ($LASTEXITCODE) { throw 'Windows resource compiler failed.' }
-    cl.exe /nologo /O2 /MT /EHsc /std:c++20 /utf-8 /W4 /WX /DUNICODE /D_UNICODE "/FI$build\version.h" "/Fo$build\\" main.cpp input.cpp view.cpp updates.cpp "$build\Knell.res" "$env:CARGO_TARGET_DIR\$target\release\knell.lib" /link "/OUT:$app" /SUBSYSTEM:WINDOWS /MANIFEST:NO /DYNAMICBASE /NXCOMPAT /OPT:REF /OPT:ICF user32.lib kernel32.lib shell32.lib gdi32.lib gdiplus.lib advapi32.lib comctl32.lib dwmapi.lib wtsapi32.lib userenv.lib ws2_32.lib ntdll.lib dbghelp.lib bcrypt.lib winhttp.lib
+    cl.exe /nologo /O2 /MT /EHsc /std:c++20 /utf-8 /W4 /WX /DUNICODE /D_UNICODE "/FI$build\version.h" "/Fo$build\\" main.cpp input.cpp view.cpp updates.cpp "$build\Knell.res" "$env:CARGO_TARGET_DIR\$target\release\knell.lib" /link "/OUT:$app" /SUBSYSTEM:WINDOWS /MANIFEST:NO /DYNAMICBASE /NXCOMPAT /OPT:REF /OPT:ICF ole32.lib oleacc.lib uuid.lib user32.lib kernel32.lib shell32.lib gdi32.lib gdiplus.lib advapi32.lib comctl32.lib dwmapi.lib wtsapi32.lib userenv.lib ws2_32.lib ntdll.lib dbghelp.lib bcrypt.lib winhttp.lib
     if ($LASTEXITCODE) { throw 'Knell compilation failed.' }
 } finally {
     Pop-Location

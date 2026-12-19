@@ -1,6 +1,8 @@
 #include "panel.hpp"
 #include <objidl.h>
 #include <gdiplus.h>
+#include <initguid.h>
+#include <oleacc.h>
 #include <vector>
 
 namespace knell {
@@ -183,6 +185,18 @@ void Panel::build() {
     CreateWindowExW(0, L"STATIC", L"", WS_VISIBLE | WS_CHILD | SS_CENTER | SS_CENTERIMAGE | SS_NOPREFIX, 0, 0,
                     0, 0, window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(Message)),
                     GetModuleHandleW(nullptr), nullptr);
+    IAccPropServices *names = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_AccPropServices, nullptr, CLSCTX_INPROC_SERVER, IID_IAccPropServices,
+                                   reinterpret_cast<void **>(&names)))) {
+        auto name = [&](int id, LPCWSTR accessibleName) {
+            names->SetHwndPropStr(control(id), OBJID_CLIENT, CHILDID_SELF, PROPID_ACC_NAME, accessibleName);
+        };
+        name(Rate, L"Click rate or interval");
+        name(Limit, L"Number of clicks");
+        name(Ruler, L"Adjust click rate or interval");
+        name(About, L"Check for updates");
+        names->Release();
+    }
     layout();
     refresh();
 }
@@ -195,7 +209,7 @@ void Panel::clearFonts() {
 void Panel::layout() {
     auto font = [&](int size, int weight, LPCWSTR name = L"Segoe UI") {
         return CreateFontW(-px(size), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                           CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, name);
+                           CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, name);
     };
     clearFonts();
     captionFont = font(12, FW_NORMAL);
@@ -209,7 +223,7 @@ void Panel::layout() {
         SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(face), FALSE);
         MoveWindow(child, px(x), px(y), px(w), px(h), TRUE);
     };
-    place(About, 134, 25, 70, 25, captionFont);
+    place(About, 141, 25, 68, 25, captionFont);
     place(Minus, 22, 88, 36, 36, symbols);
     place(Rate, 68, 77, 140, 58, large);
     place(Unit, 213, 75, 142, 32, medium);

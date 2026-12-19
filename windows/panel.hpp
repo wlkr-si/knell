@@ -63,6 +63,7 @@ struct Panel {
     void tick();
     void stop();
     void launch(bool local);
+    bool valid();
     void arm(bool shortcut);
     void show();
     void menu(int id);

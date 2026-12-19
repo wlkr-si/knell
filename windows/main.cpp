@@ -17,7 +17,8 @@ int editValue(HWND hwnd, int maximum) {
     for (auto c : chars) {
         if (c == 0) break;
         if (c < L'0' || c > L'9') return 0;
-        value = std::min(maximum, value * 10 + c - L'0');
+        value = value * 10 + c - L'0';
+        if (value > maximum) return 0;
     }
     return value;
 }
@@ -100,8 +101,6 @@ LRESULT CALLBACK events(HWND hwnd, UINT msg, WPARAM key, LPARAM value) {
             auto field = reinterpret_cast<HWND>(value);
             if (note == EN_SETFOCUS || note == EN_KILLFOCUS) {
                 if (note == EN_KILLFOCUS) {
-                    if (id == Rate) panel.selectRate(panel.prefs.rate);
-                    if (id == Limit && panel.prefs.limit) panel.text(Limit, std::to_wstring(panel.prefs.limit));
                     panel.prefs.save();
                 } else {
                     PostMessageW(field, EM_SETSEL, 0, -1);
@@ -120,6 +119,10 @@ LRESULT CALLBACK events(HWND hwnd, UINT msg, WPARAM key, LPARAM value) {
                         InvalidateRect(hwnd, nullptr, FALSE);
                     }
                     panel.tell(L"");
+                } else {
+                    panel.tell(id == Limit            ? L"Enter a count from 1 to 9,999,999."
+                               : panel.prefs.interval ? L"Enter an interval from 1 to 60,000 ms."
+                                                      : L"Enter a rate from 1 to 10,000.");
                 }
             }
             return 0;
@@ -309,6 +312,7 @@ void Panel::command(int id) {
         return;
     }
     if (id == Action || id == Test) {
+        if (!valid()) return;
         SetFocus(control(Action));
         if (id == Test)
             launch(true);
@@ -327,7 +331,18 @@ void Panel::command(int id) {
     refresh();
 }
 
+bool Panel::valid() {
+    bool count = prefs.limit && !editValue(control(Limit), 9999999);
+    if (!count && editValue(control(Rate), prefs.maximum())) return true;
+    tell(count            ? L"Enter a count from 1 to 9,999,999."
+         : prefs.interval ? L"Enter an interval from 1 to 60,000 ms."
+                          : L"Enter a rate from 1 to 10,000.");
+    SetFocus(control(count ? Limit : Rate));
+    return false;
+}
+
 void Panel::arm(bool shortcut) {
+    if (!valid()) return;
     escape = RegisterHotKey(window, Escape, MOD_NOREPEAT, VK_ESCAPE) != FALSE;
     if (!escape && !bound) {
         tell(L"Choose an available shortcut before starting.");
@@ -385,7 +400,8 @@ void Panel::tick() {
         stop();
         return;
     }
-    tell(std::to_wstring(progress.clicks) + (phase == Phase::Testing ? L" clicks tested" : L" clicks sent"));
+    tell(std::to_wstring(progress.clicks) + (progress.clicks == 1 ? L" click" : L" clicks") +
+         (phase == Phase::Testing ? L" tested" : L" sent"));
 }
 
 void Panel::stop() {
@@ -429,6 +445,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     Gdiplus::GdiplusStartupInput startup;
     ULONG_PTR token = 0;
     if (Gdiplus::GdiplusStartup(&token, &startup, nullptr) != Gdiplus::Ok) return 1;
+    HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_BAR_CLASSES};
     InitCommonControlsEx(&controls);
     trayCreated = RegisterWindowMessageW(L"TaskbarCreated");
@@ -464,6 +481,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
             DispatchMessageW(&event);
         }
     }
+    if (SUCCEEDED(com)) CoUninitialize();
     Gdiplus::GdiplusShutdown(token);
     CloseHandle(lock);
     return 0;
