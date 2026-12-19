@@ -1,0 +1,63 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+
+if [[ -x "${CARGO_HOME:-$HOME/.cargo}/bin/rustup" ]]; then
+    export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+fi
+
+export MACOSX_DEPLOYMENT_TARGET=15.0
+target="$(uname -m)-apple-macos${MACOSX_DEPLOYMENT_TARGET}"
+swift_flags=(-parse-as-library -swift-version 6 -default-isolation MainActor
+             -enable-upcoming-feature NonisolatedNonsendingByDefault
+             -warnings-as-errors -target "$target")
+app="build/Knell.app"
+
+check() {
+    cargo fmt --check
+    CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo clippy --locked --offline --all-targets -- -D warnings
+    plutil -lint macos/Info.plist
+    xcrun swift-format lint --strict macos/*.swift scripts/*.swift
+    xcrun swiftc "${swift_flags[@]}" -typecheck -import-objc-header include/knell.h macos/*.swift
+    xcrun swiftc "${swift_flags[@]}" -typecheck macos/Mark.swift scripts/Icon.swift
+}
+
+build() {
+    cargo build --release --locked --offline
+    mkdir -p build/Knell.iconset "$app/Contents/MacOS" "$app/Contents/Resources"
+    xcrun swiftc "${swift_flags[@]}" macos/Mark.swift scripts/Icon.swift -o build/icon
+    build/icon build/Knell.iconset
+    iconutil -c icns build/Knell.iconset -o "$app/Contents/Resources/Knell.icns"
+    cp macos/Info.plist "$app/Contents/Info.plist"
+    xcrun swiftc "${swift_flags[@]}" -O -whole-module-optimization -module-name Knell \
+        -import-objc-header include/knell.h macos/*.swift \
+        "${CARGO_TARGET_DIR:-target}/release/libknell.a" -framework Carbon -framework AppKit \
+        -framework CoreGraphics -o "$app/Contents/MacOS/Knell"
+    codesign --force --options runtime --timestamp=none --sign "${CODE_SIGN_IDENTITY:--}" "$app"
+    codesign --verify --strict --verbose=2 "$app"
+    printf 'Built %s/%s\n' "$PWD" "$app"
+}
+
+install_app() {
+    local destination="${INSTALL_DIR:-$HOME/Applications}"
+    local installed="$destination/Knell.app"
+    if [[ -e "$installed" ]]; then
+        printf 'Already installed at %s. Quit Knell and move the old copy aside first.\n' "$installed" >&2
+        exit 1
+    fi
+    build
+    mkdir -p "$destination"
+    ditto "$app" "$installed"
+    codesign --verify --strict "$installed"
+    printf 'Installed %s\n' "$installed"
+    if [[ "${CODE_SIGN_IDENTITY:--}" == "-" ]]; then
+        printf '%s\n' 'Ad hoc signing can require removing and re-adding Knell in Privacy settings after a rebuild.'
+    fi
+}
+
+case "${1:-build}" in
+    check) check ;;
+    build) build ;;
+    install) install_app ;;
+    *) printf 'Usage: ./project [check|build|install]\n' >&2; exit 2 ;;
+esac

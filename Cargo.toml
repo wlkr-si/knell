@@ -1,0 +1,18 @@
+[package]
+name = "knell"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+description = "Portable click scheduler for the Knell desktop auto clicker"
+repository = "https://github.com/wlkr-si/knell"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

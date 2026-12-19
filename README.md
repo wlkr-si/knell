@@ -1,0 +1,50 @@
+# Knell
+
+[![Part of WLKR.SI](https://wlkr.si/badge.svg)](https://wlkr.si)
+
+A small, native auto clicker for Mac. Point at a target and press **Control + Shift + Space** to start. Press it again to stop.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/knell-dark.png">
+  <img src="docs/knell-light.png" alt="Knell after a local test of ten left clicks at ten clicks per second" width="408">
+</picture>
+
+## Build on Mac
+
+Knell targets macOS 15 or later. Development uses Apple silicon, Xcode 27.2 with Swift 6.4, and [rustup](https://rustup.rs/) with the pinned Rust toolchain. The app uses Apple frameworks and the Rust standard library.
+
+```sh
+git clone https://github.com/wlkr-si/knell.git
+cd knell
+./project install
+open "$HOME/Applications/Knell.app"
+```
+
+This builds a local copy. If you have an Apple development certificate, use `CODE_SIGN_IDENTITY="Apple Development" ./project install` for a consistent signing identity across builds. With the default ad hoc signature, you may need to remove and re-add Knell in Privacy settings after replacing the app.
+
+## Try it
+
+1. Set **10 clicks / sec** and choose **10 clicks** under Repeat.
+2. Click **Test**. Knell counts mouse-down and mouse-up pairs inside the app and shows the measured rate. A test runs for up to three seconds and never clicks on your desktop.
+3. To click in other apps, choose **Open System Settings**. Under Privacy and Security, turn on **Knell** in **Device Control and Data Access** or **Accessibility**, depending on your macOS version. Authenticate if asked. Wait for **Ready** in Knell.
+4. Point at the target and use the shortcut, or click **Start in 3s** and move the pointer into position. Clicks follow the pointer.
+
+**To stop**, use the shortcut again or move to the menu bar. Escape also stops a run when available. Closing Knell’s window stops the current run. Use the bell in the menu bar to reopen it, or quit with Command + Q.
+
+## Controls
+
+- Drag the ruler or type a whole number. The unit menu switches between 1–1,000 clicks per second and intervals of 1–60,000 milliseconds. Conversion rounds to a supported whole number.
+- Choose the left, middle, or right button. Repeat until stopped or set a count of up to 9,999,999 clicks.
+- Choose a different global shortcut if the default is in use. On some keyboards, function keys require Fn.
+
+The rate is a target. The receiving app and macOS can limit throughput. Live counts show clicks sent. The local test measures the timing of events that reached Knell’s own receiver.
+
+## Privacy and development
+
+macOS grants broad control with this permission. Knell uses it to post mouse clicks. Preferences stay on the Mac. There is no network service, telemetry, login item, or keyboard recording.
+
+Run `./project check` for formatting, linting, property-list validation, and Swift type checking. Run `./project build` to produce `build/Knell.app` without installing it.
+
+The [Rust engine](docs/engine.md) owns timing, cancellation, and repeat limits. The current desktop app is macOS only. Windows needs its own input adapter and interface.
+
+[Report an issue](https://github.com/wlkr-si/knell/issues) · [MIT license](LICENSE)
