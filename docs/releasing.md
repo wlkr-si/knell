@@ -1,4 +1,4 @@
-# Mac releases
+# Knell releases
 
 Knell reads its marketing version from `Cargo.toml`. The builder writes it to `CFBundleShortVersionString` in the app. The panel, About window and update checker use the bundle value. Stable GitHub tags must match `vMAJOR.MINOR.PATCH`. The checker compares the three numbers in order and skips drafts and prereleases.
 
@@ -9,7 +9,7 @@ Knell reads its marketing version from `Cargo.toml`. The builder writes it to `C
 3. On an Apple silicon Mac, run `./project version`, `./project check` and `./project bench`. Use **Test** in the app. Verify the update menu and the default shortcut while idle.
 4. Use `./project package` to inspect a local build. It requires Python 3, Xcode and [uv](https://docs.astral.sh/uv/). The disk image builder runs through `uvx` at a pinned version. Keep the files under `build/local` on your Mac.
 
-## Prepare signing once
+## Prepare Mac signing once
 
 A Developer ID Application identity signs both Knell and the disk image. Apple notarization uses a separate credential. These commands run on demand on a Mac with Xcode tools installed.
 
@@ -19,7 +19,7 @@ A Developer ID Application identity signs both Knell and the disk image. Apple n
 4. For more isolation, use a [dedicated signing keychain](https://developer.apple.com/forums/thread/732320). Unlock it only for a trusted release and lock it on exit. Keep it available for both signing steps, including the wait for the first notarization. Never expose release keys to pull-request builds.
 5. For notarization, supply `ASC_KEY_PATH`, `ASC_KEY_ID` and `ASC_ISSUER_ID` for an App Store Connect team API key. Alternatively, create a Keychain profile with `xcrun notarytool store-credentials` and set `NOTARY_PROFILE` to its name. The profile takes precedence. Keep all secrets outside the checkout.
 
-## Sign and notarize
+## Sign and notarize a Mac build
 
 Build from the commit you intend to tag. With a local signing identity and notarization credentials ready, run the following command.
 
@@ -37,26 +37,46 @@ To add a disk image to a ZIP-only release, first verify the original release ZIP
 
 Check rejected submissions with `xcrun notarytool log <submission-id> --keychain-profile knell`, substituting the profile name or team API key arguments you used.
 
-## Publish
+## Release from a tag
 
-Push the reviewed commit to the public repository. Create a draft against that exact commit, with the verified downloads and checksums.
+The [Release workflow](../.github/workflows/release.yml) publishes a complete GitHub release from one commit. A local pre-push hook on the designated Apple silicon Mac builds the signed downloads. GitHub builds both Windows installers, checks all four files, generates `SHA256SUMS` and publishes the draft. No Apple signing keys go to GitHub. Branch pushes, the Windows package workflow alone and forks cannot publish an official release.
+
+### Configure the signing checkout once
+
+Use this only in the official maintainer checkout. The Mac must have GitHub CLI access to the repository, Python 3.11 or newer and a trusted local executable at `~/.config/knell/release`. Its `build` command provisions the Developer ID identity and notarization credential for `./project release --direct`, then removes the temporary keychain. Keep keys, passwords and private machine configuration outside Git. Run `python3 scripts/release/install-hook.py` once. The installer copies the hook to the local Git directory and forwards existing hooks, including Git LFS. It leaves global Git configuration alone.
+
+### Ship
+
+Commit the checked version, build number, release notes and source. Push main before pushing a single new version tag from the clean signing checkout.
 
 ```sh
+git push origin main
 version=$(./project version)
-tag="v$version"
-dir="build/release/$version"
-(cd "$dir" && shasum -a 256 -c SHA256SUMS)
-git tag -a "$tag" -m "Knell $version"
-git push origin "refs/tags/$tag"
-gh release create "$tag" --draft --verify-tag --title "Knell $version" \
-  --notes-file "docs/releases/$version.md" \
-  "$dir"/Knell-"$version"-macos-arm64.* "$dir/SHA256SUMS"
+git tag -a "v$version" -m "Knell $version"
+git push origin "refs/tags/v$version"
 ```
 
-Review the draft and compare its asset digests with the local checksums. Publish with `gh release edit "$tag" --draft=false --latest`. Download the public assets to a fresh directory, verify the checksums again and check the app with `xcrun stapler validate` and `spctl --assess --type execute --verbose=2`.
+Keep the Mac awake and the checkout unchanged until the push finishes. The hook validates the version and remote main commit before signing. It stages only the ZIP and DMG in a draft pinned to that commit and verifies GitHub’s SHA-256 digests. The tag push then starts [GitHub Actions](https://github.com/wlkr-si/knell/actions/workflows/release.yml). The Windows builds run on separate native x64 and ARM64 hosts with read access. Each installs the app, runs the in-app **Test**, captures the panel and removes its copy. The publishing job checks the Windows digests, Mac team, signatures, tickets and version. Only this job can write to the release.
+
+Before shipping a change to Windows packaging, run **Actions → Windows packages → Run workflow** on main. This builds both installers and captures the panel without publishing. For a Windows source build use `./scripts/build-windows.ps1 -Package` from PowerShell 7 with the native MSVC tools, Windows SDK and rustup. The script verifies the pinned Inno Setup compiler download. Windows releases currently lack Authenticode signatures.
+
+### Recovery
+
+- If the push is interrupted, inspect the draft. Retry the same push from the same clean commit. A matching local build and matching draft files are reused. Move an incomplete local build aside for inspection before rebuilding. A different draft or checksum stops the push.
+- A tag created in another checkout cannot sign on this Mac. If the tag already exists and the draft is missing, check out the exact clean tagged main tip on the signing Mac and prepare the draft with the installed hook as described below. Re-run the release for the same tag. Never move a published tag.
+- If a runner fails after the tag reaches GitHub, fix transient failures with **Re-run failed jobs**. This reuses the successful jobs’ artifacts. Rebuilding Windows can change installer digests. Inspect any stale draft assets before attempting a fresh run. A source fix needs a new version and tag.
+- To disable the local hook, restore the previous repository-local `core.hooksPath` setting. If the checkout used the global default, run `git config --local --unset core.hooksPath`. Keep the private signing setup separate.
+
+To prepare a missing draft, use the same validation and signing path on the configured Mac. Replace the version in this example with the actual existing tag.
+
+```sh
+python3 scripts/release/pre-push.py --stage v1.1.0
+```
+
+After publication, download the four files and `SHA256SUMS` from the public release in a fresh directory and run `shasum -a 256 -c SHA256SUMS`. Check the extracted Mac app with `xcrun stapler validate` and `spctl --assess --type execute --verbose=2`. The cask and studio website have their own release procedures.
 
 ## Homebrew and the website
 
 Keep the versioned ZIP in every stable release, including releases with a DMG. In a clean checkout of [the WLKR.SI tap](https://github.com/wlkr-si/homebrew-tap), run `./scripts/update-knell.sh` on a Mac. It verifies the public download and updates the cask version and SHA-256. Review `git diff -- Casks/knell.rb`, commit and push the change. Run `brew update`, then check `brew livecheck --cask wlkr-si/tap/knell` and `brew audit --strict --online --cask wlkr-si/tap/knell`. Confirm a fresh `brew install --cask wlkr-si/tap/knell` in a clean environment or upgrade a Homebrew installation with `brew upgrade --cask wlkr-si/tap/knell`.
 
-Use the signed DMG for the website download. Verify the downloaded disk image with `codesign --verify --strict`, `xcrun stapler validate` and `spctl --assess --type open --context context:primary-signature --verbose=2` before announcing it. Update the version, release date and download URL together in the studio website’s Knell product record. Verify the live download and copy the Homebrew command from the page. Use **Check for Updates…** on the installed release and an earlier build. Leave published downloads intact. Ship fixes under a new version.
+Use the signed DMG for the website download. Verify the downloaded disk image with `codesign --verify --strict`, `xcrun stapler validate` and `spctl --assess --type open --context context:primary-signature --verbose=2` before announcing it. Update the version, release date and download URL together in the studio website’s Knell product record. Refresh the two Windows hashes in the website from the public installers. Verify each live download and the Homebrew and PowerShell commands. Use **Check for Updates…** on the installed release and an earlier build. Leave published downloads intact. Ship fixes under a new version.

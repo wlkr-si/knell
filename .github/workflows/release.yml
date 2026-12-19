@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: knell-stable
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'wlkr-si/knell' && github.ref_type == 'tag' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 scripts/release/publish.py plan
+
+  x64:
+    needs: plan
+    uses: ./.github/workflows/windows.yml
+    with:
+      arch: x64
+
+  arm64:
+    needs: plan
+    uses: ./.github/workflows/windows.yml
+    with:
+      arch: arm64
+
+  publish:
+    name: Verify signed Mac downloads and publish
+    needs: [x64, arm64]
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout: |
+            scripts/release
+            docs/releases
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: windows-*
+          merge-multiple: true
+          path: downloads
+      - name: Fetch the signed Mac draft for this commit
+        run: python3 scripts/release/publish.py fetch
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Verify Apple tickets, version, team and installer hashes
+        run: python3 scripts/release/publish.py verify
+        env:
+          SHA_X64: ${{ needs.x64.outputs.digest }}
+          SHA_ARM64: ${{ needs.arm64.outputs.digest }}
+      - name: Publish the complete verified release
+        run: python3 scripts/release/publish.py publish
+        env:
+          GH_TOKEN: ${{ github.token }}
