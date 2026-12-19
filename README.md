@@ -15,7 +15,7 @@ A small, native auto clicker for Mac. Point at a target and press **Control + Sh
 
 Knell runs on Apple silicon Macs with macOS 15 or later. Both installation methods use the same app, signed with Developer ID and notarized by Apple.
 
-**[Download for Mac](https://wlkr.si/knell)** and drag **Knell** into **Applications**, or install from the [WLKR.SI Homebrew tap](https://github.com/wlkr-si/homebrew-tap).
+**[Download for Mac](https://wlkr.si/knell)**, open the disk image and drag **Knell** into **Applications**. You can also install from the [WLKR.SI Homebrew tap](https://github.com/wlkr-si/homebrew-tap).
 
 ```sh
 brew install --cask wlkr-si/tap/knell
