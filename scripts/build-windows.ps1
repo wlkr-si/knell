@@ -38,8 +38,13 @@ $vcvars = Join-Path $install 'VC\Auxiliary\Build\vcvarsall.bat'
 $hostArch = if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'amd64' }
 $targetArch = if ($Arch -eq 'arm64') { 'arm64' } else { 'amd64' }
 $vcArch = if ($targetArch -eq $hostArch) { $hostArch } else { $hostArch + '_' + $targetArch }
-$envList = & $env:ComSpec /d /s /c ('""{0}" {1} >nul && set"' -f $vcvars,$vcArch)
-if ($LASTEXITCODE) { throw "Visual Studio is missing $vcArch tools." }
+Push-Location (Split-Path $vcvars)
+try {
+    $envList = & $env:ComSpec /d /c "vcvarsall.bat $vcArch >nul && set"
+    if ($LASTEXITCODE) { throw "Visual Studio is missing $vcArch tools." }
+} finally {
+    Pop-Location
+}
 foreach ($line in $envList) {
     if ($line -match '^(PATH|LIB|LIBPATH|INCLUDE|EXTERNAL_INCLUDE)=(.*)$') {
         [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
