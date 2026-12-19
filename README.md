@@ -13,9 +13,18 @@ A small, native auto clicker for Mac. Point at a target and press **Control + Sh
 
 ## Install and update
 
-**[Download Knell for Mac](https://github.com/wlkr-si/knell/releases/latest)** for Apple silicon and macOS 15 or later. Open the ZIP, drag **Knell** to **Applications**, then open it. The app is signed with Developer ID and notarized by Apple.
+Knell runs on Apple silicon Macs with macOS 15 or later. Both installation methods use the same app, signed with Developer ID and notarized by Apple.
 
-Choose **Knell → Check for Updates…**, right-click the menu bar bell, or click the version number. Knell checks GitHub for the latest stable release. If an update is available, choose **View release**, download it, quit Knell and replace the old copy. Knell never installs updates on its own.
+**[Download for Mac](https://wlkr.si/knell)** and drag **Knell** into **Applications**, or install from the [WLKR.SI Homebrew tap](https://github.com/wlkr-si/homebrew-tap).
+
+```sh
+brew install --cask wlkr-si/tap/knell
+```
+
+Choose **Knell → Check for Updates…**, right-click the menu bar bell, or click the version number. Knell checks GitHub for a newer stable release. You choose when to install it.
+
+- **Direct download** — Choose **View release**, download the update, quit Knell and replace your copy in Applications.
+- **Homebrew** — Quit Knell and run `brew upgrade --cask wlkr-si/tap/knell`.
 
 ## Try it
 

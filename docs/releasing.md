@@ -21,7 +21,7 @@ Xcode exports a Developer ID application with automatic signing. This can use cl
 
 The command validates the version, architecture, hardened runtime and signature. It waits for Apple, staples the accepted app, builds a ZIP and extracts it. It checks the ticket, Gatekeeper assessment and executable before writing the archive and checksums to `build/release/<version>/`. A failed submission can be inspected with `xcrun notarytool log <submission-id> --keychain-profile knell`.
 
-The default ZIP works with cloud-managed Developer ID signing. For an additional drag-to-install disk image, set `DMG_SIGN_IDENTITY` to a local Developer ID Application identity from the same team. This also requires `uvx`. The command signs the disk image separately, submits it to Apple and verifies both the outer signature and the mounted app.
+The default ZIP works with cloud-managed Developer ID signing. For an additional drag-to-install disk image, the team’s Account Holder can [create a Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) on the signing Mac. The matching private key must be in Keychain. Find the local identity with `security find-identity -v -p codesigning` and set `DMG_SIGN_IDENTITY` to its fingerprint. This also requires `uvx`. The command signs the disk image separately, submits it to Apple and verifies both the outer signature and the mounted app.
 
 ## Publish
 
@@ -41,4 +41,8 @@ gh release create "$tag" --draft --verify-tag --title "Knell $version" \
 
 Review the draft and compare its asset digests with the local checksums. Publish with `gh release edit "$tag" --draft=false --latest`. Download the public assets to a fresh directory, verify the checksums again and check the app with `xcrun stapler validate` and `spctl --assess --type execute --verbose=2`.
 
-Update the version, release date and download URL together in the studio website’s Knell product record. Verify the live download, then use **Check for Updates…** on the installed release and an earlier build. Leave published downloads intact. Ship fixes under a new version.
+## Homebrew and the website
+
+Keep the versioned ZIP in every stable release, including releases with a DMG. In a clean checkout of [the WLKR.SI tap](https://github.com/wlkr-si/homebrew-tap), run `./scripts/update-knell.sh` on a Mac. It verifies the public download and updates the cask version and SHA-256. Review `git diff -- Casks/knell.rb`, commit and push the change. Run `brew update`, then check `brew livecheck --cask wlkr-si/tap/knell` and `brew audit --strict --online --cask wlkr-si/tap/knell`. Confirm a fresh `brew install --cask wlkr-si/tap/knell` in a clean environment or upgrade a Homebrew installation with `brew upgrade --cask wlkr-si/tap/knell`.
+
+Update the version, release date and download URL together in the studio website’s Knell product record. Verify the live download and copy the Homebrew command from the page. Use **Check for Updates…** on the installed release and an earlier build. Leave published downloads intact. Ship fixes under a new version.
