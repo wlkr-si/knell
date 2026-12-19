@@ -39,7 +39,7 @@ struct Panel {
     int countdown = 0;
     Clock::time_point deadline{};
     std::wstring message;
-    HFONT normal{}, medium{}, large{}, title{}, small{}, symbols{};
+    HFONT normal{}, medium{}, large{}, title{}, captionFont{}, symbols{};
     HICON icon{};
     HBRUSH background{}, field{};
 

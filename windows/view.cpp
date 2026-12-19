@@ -188,7 +188,7 @@ void Panel::build() {
 }
 
 void Panel::clearFonts() {
-    for (HFONT font : {normal, medium, large, title, small, symbols})
+    for (HFONT font : {normal, medium, large, title, captionFont, symbols})
         if (font) DeleteObject(font);
 }
 
@@ -198,7 +198,7 @@ void Panel::layout() {
                            CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, name);
     };
     clearFonts();
-    small = font(12, FW_NORMAL);
+    captionFont = font(12, FW_NORMAL);
     normal = font(14, FW_NORMAL);
     medium = font(15, FW_SEMIBOLD);
     title = font(24, FW_BOLD);
@@ -209,12 +209,12 @@ void Panel::layout() {
         SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(face), FALSE);
         MoveWindow(child, px(x), px(y), px(w), px(h), TRUE);
     };
-    place(About, 134, 25, 70, 25, small);
+    place(About, 134, 25, 70, 25, captionFont);
     place(Minus, 22, 88, 36, 36, symbols);
     place(Rate, 68, 77, 140, 58, large);
     place(Unit, 213, 75, 142, 32, medium);
     place(Plus, 370, 88, 36, 36, symbols);
-    place(Ruler, 16, 141, 396, 62, small);
+    place(Ruler, 16, 141, 396, 62, captionFont);
     place(Left, 211, 224, 58, 32, normal);
     place(Middle, 270, 224, 65, 32, normal);
     place(Right, 336, 224, 58, 32, normal);
@@ -320,7 +320,7 @@ void Panel::paintRuler(HWND ruler, HDC dc) const {
         COLORREF tone = x <= current ? accent : major ? RGB(145, 145, 145) : RGB(75, 75, 75);
         fill(dc, RECT{x, px(major ? 11 : 23), x + px(1), px(34)}, tone);
         if (major)
-            label(dc, RECT{x - px(19), px(36), x + px(19), px(56)}, compact(scale[i / 5]), small, muted,
+            label(dc, RECT{x - px(19), px(36), x + px(19), px(56)}, compact(scale[i / 5]), captionFont, muted,
                   DT_CENTER);
     }
     rounded(dc, RECT{current - px(2), px(5), current + px(2), px(37)}, px(1), accent, accent);
