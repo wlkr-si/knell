@@ -9,19 +9,33 @@ Knell reads its marketing version from `Cargo.toml`. The builder writes it to `C
 3. On an Apple silicon Mac, run `./project version`, `./project check` and `./project bench`. Use **Test** in the app. Verify the update menu and the default shortcut while idle.
 4. Use `./project package` to inspect a local build. It requires Python 3, Xcode and [uv](https://docs.astral.sh/uv/). The disk image builder runs through `uvx` at a pinned version. Keep the files under `build/local` on your Mac.
 
+## Prepare signing once
+
+A Developer ID Application identity signs both Knell and the disk image. Apple notarization uses a separate credential. These commands run on demand on a Mac with Xcode tools installed.
+
+1. Reuse an existing local [Developer ID Application identity](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) if possible. The certificate and its matching private key must be available together. Keep an encrypted backup of the identity.
+2. Run `./project signing-check` to find a valid identity and check any configured notarization credentials. To select one certificate, set `KNELL_SIGN_IDENTITY` to its 40-character fingerprint from `security find-identity -v -p codesigning`. Use `KNELL_SIGN_KEYCHAIN` for a specific keychain file and `KNELL_TEAM_ID` if you are signing a fork with your own team.
+3. Run `./project signing-check --exercise` at the Mac. This signs a disposable executable twice in dry-run mode and saves neither signature. Check that the prompt names `codesign` and the intended private key. On a personal Mac, **Always Allow** lets any process invoking `codesign` use this key while the keychain is unlocked. The second attempt should complete without a prompt. [Apple explains the permission](https://developer.apple.com/forums/thread/712005).
+4. For more isolation, use a [dedicated signing keychain](https://developer.apple.com/forums/thread/732320). Unlock it only for a trusted release and lock it on exit. Keep it available for both signing steps, including the wait for the first notarization. Never expose release keys to pull-request builds.
+5. For notarization, supply `ASC_KEY_PATH`, `ASC_KEY_ID` and `ASC_ISSUER_ID` for an App Store Connect team API key. Alternatively, create a Keychain profile with `xcrun notarytool store-credentials` and set `NOTARY_PROFILE` to its name. The profile takes precedence. Keep all secrets outside the checkout.
+
 ## Sign and notarize
 
-Build from the commit you intend to tag. Use an Apple Development identity for the right team and sign in to Xcode with Developer ID access. Set `NOTARY_PROFILE` to a Keychain profile created with `xcrun notarytool store-credentials`. Alternatively, supply `ASC_KEY_PATH`, `ASC_KEY_ID` and `ASC_ISSUER_ID` for a team API key. Keep private keys outside the checkout.
+Build from the commit you intend to tag. With a local signing identity and notarization credentials ready, run the following command.
 
 ```sh
-NOTARY_PROFILE=knell ./project release
+./project release --direct
 ```
 
-Xcode exports a Developer ID application with automatic signing. This can use cloud-managed signing. If multiple development identities are installed, set `CODE_SIGN_IDENTITY` to the full development identity. If you already have a Developer ID export of this build, set `SIGNED_APP` to its absolute path.
+This signs the app with hardened runtime and a secure timestamp, then submits it to Apple and staples the ticket. The ZIP and disk image contain the same app. The disk image is signed and notarized separately. The command checks Gatekeeper, the mounted disk image, the extracted ZIP and the checksums before placing the files under `build/release/<version>/`. It needs `uvx` and does not require an interactive Xcode account. It never publishes files.
 
-The command validates the version, architecture, hardened runtime and signature. It waits for Apple, staples the accepted app, builds a ZIP and extracts it. It checks the ticket, Gatekeeper assessment and executable before writing the archive and checksums to `build/release/<version>/`. A failed submission can be inspected with `xcrun notarytool log <submission-id> --keychain-profile knell`.
+To add a disk image to a ZIP-only release, first verify the original release ZIP and `SHA256SUMS` against the public download. Place both in `build/release/<version>/` and run `./project release --dmg-only`. This checks the app and creates a DMG and its own `.dmg.sha256` file without rebuilding the app or replacing either published file. Upload only the two new files to the same release.
 
-The default ZIP works with cloud-managed Developer ID signing. For an additional drag-to-install disk image, the team’s Account Holder can [create a Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) on the signing Mac. The matching private key must be in Keychain. Find the local identity with `security find-identity -v -p codesigning` and set `DMG_SIGN_IDENTITY` to its fingerprint. This also requires `uvx`. The command signs the disk image separately, submits it to Apple and verifies both the outer signature and the mounted app.
+### Xcode cloud signing
+
+`./project release` uses an Apple Development identity and Xcode automatic distribution signing. Set `CODE_SIGN_IDENTITY` if several development identities are installed. Set `SIGNED_APP` to the absolute path of an existing Developer ID export to skip the build and export. The default output is a notarized ZIP. To include a disk image with this path, set `DMG_SIGN_IDENTITY` to the local Developer ID Application certificate fingerprint. [Cloud signing cannot sign a separate disk image](https://developer.apple.com/forums/thread/799215).
+
+Check rejected submissions with `xcrun notarytool log <submission-id> --keychain-profile knell`, substituting the profile name or team API key arguments you used.
 
 ## Publish
 

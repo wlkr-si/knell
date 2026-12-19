@@ -58,20 +58,41 @@ build() {
 }
 
 package() {
-    local release_version
-    release_version="$(version)"
-    if [[ "$1" == "release" ]]; then
-        if [[ -z "${SIGNED_APP:-}" ]]; then
-            CODE_SIGN_IDENTITY="${CODE_SIGN_IDENTITY:-Apple Development}" build
-        fi
-    else
-        build
+    local release_version mode="$1"
+    if [[ $# -gt 2 || ( "$mode" == "package" && $# -gt 1 ) ]]; then
+        printf 'Usage: ./project package or ./project release [--direct|--dmg-only]\n' >&2
+        exit 2
     fi
+    release_version="$(version)"
+    if [[ "$mode" == "release" ]]; then
+        case "${2:-}" in
+            --direct) mode=direct ;;
+            --dmg-only) mode=dmg-only ;;
+            "") ;;
+            *) printf 'Usage: ./project release [--direct|--dmg-only]\n' >&2; exit 2 ;;
+        esac
+        if [[ "$mode" != "dmg-only" && -e "build/release/$release_version" ]]; then
+            printf 'Release %s already exists. Use --dmg-only to add a disk image to a ZIP release.\n' "$release_version" >&2
+            exit 1
+        fi
+    fi
+    case "$mode" in
+        package) build ;;
+        direct)
+            python3 scripts/package.py preflight
+            CODE_SIGN_IDENTITY=- build
+            ;;
+        release)
+            if [[ -z "${SIGNED_APP:-}" ]]; then
+                CODE_SIGN_IDENTITY="${CODE_SIGN_IDENTITY:-Apple Development}" build
+            fi
+            ;;
+    esac
     mkdir -p build
-    if [[ "$1" == "package" || -n "${DMG_SIGN_IDENTITY:-}" ]]; then
+    if [[ "$mode" != "release" || -n "${DMG_SIGN_IDENTITY:-}" ]]; then
         xcrun swiftc "${swift_flags[@]}" scripts/DiskImage.swift -o build/disk-image
     fi
-    python3 scripts/package.py "$1" "$release_version"
+    python3 scripts/package.py "$mode" "$release_version"
 }
 
 install_app() {
@@ -97,6 +118,7 @@ case "${1:-build}" in
     bench) bench ;;
     build) build ;;
     install) install_app ;;
-    package|release) package "$1" ;;
-    *) printf 'Usage: ./project [version|check|bench|build|install|package|release]\n' >&2; exit 2 ;;
+    signing-check) python3 scripts/package.py "$@" ;;
+    package|release) package "$@" ;;
+    *) printf 'Usage: ./project [version|check|bench|build|install|package|signing-check|release]\n' >&2; exit 2 ;;
 esac
