@@ -111,6 +111,39 @@ def zip_app(app, output):
     run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, output)
 
 
+def verify_copy(app, folder, version, release):
+    copy = folder / "Knell.app"
+    validate(copy, version, release)
+    run("cmp", app / "Contents/MacOS/Knell", copy / "Contents/MacOS/Knell")
+    if release:
+        run("xcrun", "stapler", "validate", copy)
+        run("spctl", "--assess", "--type", "execute", "--verbose=2", copy)
+
+
+def disk_image(work, app, image, version, release):
+    run("build/disk-image", work)
+    tool_env = {name: os.environ[name] for name in ("HOME", "PATH", "TMPDIR", "LANG") if name in os.environ}
+    run("uvx", "--from", "dmgbuild==2.0.0", "dmgbuild", "-s", "scripts/dmg.py",
+        f"-Dapp={app}", f"-Dbackground={work / 'Install.png'}", "Knell", image, env=tool_env)
+    if release:
+        run("codesign", "--sign", os.environ["DMG_SIGN_IDENTITY"], "--timestamp", image)
+        run("codesign", "--verify", "--strict", image)
+        if field(signature(image), "TeamIdentifier") != field(signature(app), "TeamIdentifier"):
+            sys.exit("The disk image must be signed by the app's team.")
+        notarize(image, image)
+        run("spctl", "--assess", "--type", "open", "--context", "context:primary-signature",
+            "--verbose=2", image)
+    run("hdiutil", "verify", "-quiet", image)
+    mount = work / "volume"
+    run("hdiutil", "attach", "-quiet", "-readonly", "-nobrowse", "-mountpoint", mount, image)
+    try:
+        if os.readlink(mount / "Applications") != "/Applications":
+            sys.exit("The installer has the wrong Applications link.")
+        verify_copy(app, mount, version, release)
+    finally:
+        run("hdiutil", "detach", "-quiet", mount)
+
+
 def package(work, release, version, destination):
     app = Path("build/Knell.app").resolve()
     if release:
@@ -132,36 +165,17 @@ def package(work, release, version, destination):
     output.mkdir()
     stem = f"Knell-{version}-macos-arm64" + ("" if release else "-local")
     archive = output / f"{stem}.zip"
-    image = output / f"{stem}.dmg"
     zip_app(app, archive)
-    run("build/disk-image", work)
-    tool_env = {name: os.environ[name] for name in ("HOME", "PATH", "TMPDIR", "LANG") if name in os.environ}
-    run("uvx", "--from", "dmgbuild==2.0.0", "dmgbuild", "-s", "scripts/dmg.py",
-        f"-Dapp={app}", f"-Dbackground={work / 'Install.png'}", "Knell", image, env=tool_env)
-    if release:
-        if os.environ.get("DMG_SIGN_IDENTITY"):
-            run("codesign", "--sign", os.environ["DMG_SIGN_IDENTITY"], "--timestamp", image)
-            run("codesign", "--verify", "--strict", image)
-        notarize(image, image)
-    run("hdiutil", "verify", "-quiet", image)
     unpacked = work / "unpacked"
     run("ditto", "-x", "-k", archive, unpacked)
-    mount = work / "volume"
-    run("hdiutil", "attach", "-quiet", "-readonly", "-nobrowse", "-mountpoint", mount, image)
-    try:
-        if os.readlink(mount / "Applications") != "/Applications":
-            sys.exit("The installer has the wrong Applications link.")
-        for folder in (unpacked, mount):
-            copy = folder / "Knell.app"
-            validate(copy, version, release)
-            run("cmp", app / "Contents/MacOS/Knell", copy / "Contents/MacOS/Knell")
-            if release:
-                run("xcrun", "stapler", "validate", copy)
-                run("spctl", "--assess", "--type", "execute", "--verbose=2", copy)
-    finally:
-        run("hdiutil", "detach", "-quiet", mount)
+    verify_copy(app, unpacked, version, release)
+    files = [archive.name]
+    if not release or os.environ.get("DMG_SIGN_IDENTITY"):
+        image = output / f"{stem}.dmg"
+        disk_image(work, app, image, version, release)
+        files.append(image.name)
     with (output / "SHA256SUMS").open("w") as sums:
-        run("shasum", "-a", "256", image.name, archive.name, stdout=sums, cwd=output)
+        run("shasum", "-a", "256", *files, stdout=sums, cwd=output)
     run("shasum", "-a", "256", "-c", "SHA256SUMS", cwd=output)
     destination.parent.mkdir(parents=True, exist_ok=True)
     if release:

@@ -13,7 +13,7 @@ A small, native auto clicker for Mac. Point at a target and press **Control + Sh
 
 ## Install and update
 
-The Mac download requires Apple silicon and macOS 15 or later. Open the disk image and drag **Knell** to **Applications**. If you choose the ZIP, unzip it and move the app there.
+**[Download Knell for Mac](https://github.com/wlkr-si/knell/releases/latest)** for Apple silicon and macOS 15 or later. Open the ZIP, drag **Knell** to **Applications**, then open it. The app is signed with Developer ID and notarized by Apple.
 
 Choose **Knell → Check for Updates…**, right-click the menu bar bell, or click the version number. Knell checks GitHub for the latest stable release. If an update is available, choose **View release**, download it, quit Knell and replace the old copy. Knell never installs updates on its own.
 

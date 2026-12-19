@@ -17,13 +17,15 @@ Build from the commit you intend to tag. Use an Apple Development identity for t
 NOTARY_PROFILE=knell ./project release
 ```
 
-Xcode exports a Developer ID application with automatic signing. This can use cloud-managed signing. If multiple development identities are installed, set `CODE_SIGN_IDENTITY` to the full development identity. If you already have a Developer ID export of this build, set `SIGNED_APP` to its absolute path. To sign the disk image separately with a local Developer ID Application identity, set `DMG_SIGN_IDENTITY`.
+Xcode exports a Developer ID application with automatic signing. This can use cloud-managed signing. If multiple development identities are installed, set `CODE_SIGN_IDENTITY` to the full development identity. If you already have a Developer ID export of this build, set `SIGNED_APP` to its absolute path.
 
-The command validates the version, architecture, hardened runtime and signature. It waits for Apple, staples the accepted app, builds a ZIP and a drag-to-install disk image, then submits the disk image. It checks the ticket, Gatekeeper assessment and executable from both packages before writing `build/release/<version>/`. A failed submission can be inspected with `xcrun notarytool log <submission-id> --keychain-profile knell`.
+The command validates the version, architecture, hardened runtime and signature. It waits for Apple, staples the accepted app, builds a ZIP and extracts it. It checks the ticket, Gatekeeper assessment and executable before writing the archive and checksums to `build/release/<version>/`. A failed submission can be inspected with `xcrun notarytool log <submission-id> --keychain-profile knell`.
+
+The default ZIP works with cloud-managed Developer ID signing. For an additional drag-to-install disk image, set `DMG_SIGN_IDENTITY` to a local Developer ID Application identity from the same team. This also requires `uvx`. The command signs the disk image separately, submits it to Apple and verifies both the outer signature and the mounted app.
 
 ## Publish
 
-Push the reviewed commit to the public repository. Create a draft against that exact commit, with both downloads and their checksums.
+Push the reviewed commit to the public repository. Create a draft against that exact commit, with the verified downloads and checksums.
 
 ```sh
 version=$(./project version)
@@ -34,7 +36,7 @@ git tag -a "$tag" -m "Knell $version"
 git push origin "refs/tags/$tag"
 gh release create "$tag" --draft --verify-tag --title "Knell $version" \
   --notes-file "docs/releases/$version.md" \
-  "$dir/Knell-$version-macos-arm64.dmg" "$dir/Knell-$version-macos-arm64.zip" "$dir/SHA256SUMS"
+  "$dir"/Knell-"$version"-macos-arm64.* "$dir/SHA256SUMS"
 ```
 
 Review the draft and compare its asset digests with the local checksums. Publish with `gh release edit "$tag" --draft=false --latest`. Download the public assets to a fresh directory, verify the checksums again and check the app with `xcrun stapler validate` and `spctl --assess --type execute --verbose=2`.

@@ -68,7 +68,9 @@ package() {
         build
     fi
     mkdir -p build
-    xcrun swiftc "${swift_flags[@]}" scripts/DiskImage.swift -o build/disk-image
+    if [[ "$1" == "package" || -n "${DMG_SIGN_IDENTITY:-}" ]]; then
+        xcrun swiftc "${swift_flags[@]}" scripts/DiskImage.swift -o build/disk-image
+    fi
     python3 scripts/package.py "$1" "$release_version"
 }
 
