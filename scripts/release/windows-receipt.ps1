@@ -25,7 +25,12 @@ using System.Text;
 public class KnellWindow {
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr hwnd, int id);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr wParam, StringBuilder text);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern IntPtr SendMessageW(IntPtr hwnd, uint msg, IntPtr wParam, [Out] StringBuilder text);
+    public static string Caption(IntPtr hwnd) {
+        var text = new StringBuilder(256);
+        SendMessageW(hwnd, 0x000D, (IntPtr)text.Capacity, text);
+        return text.ToString();
+    }
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hwnd, out Rect rect);
     public struct Rect { public int x, y, width, height; }
@@ -39,29 +44,38 @@ if (!$handle) { throw 'Knell did not open a window.' }
 $button = [KnellWindow]::GetDlgItem($handle,112)
 $statusLine = [KnellWindow]::GetDlgItem($handle,114)
 if (!$button -or !$statusLine) { throw 'Missing Knell controls.' }
-$caption = New-Object Text.StringBuilder 256
-[void][KnellWindow]::SendMessage($button,13,256,$caption)
-if ($caption.ToString() -cne 'Test') { throw 'The local Test button is missing.' }
+function Save-Panel {
+    $bounds = New-Object KnellWindow+Rect
+    if (![KnellWindow]::GetClientRect($handle, [ref] $bounds)) { throw 'No client area.' }
+    $frame = New-Object Drawing.Bitmap $bounds.width,$bounds.height
+    $drawing = [Drawing.Graphics]::FromImage($frame)
+    $dc = $drawing.GetHdc()
+    [void][KnellWindow]::PrintWindow($handle,$dc,3)
+    $drawing.ReleaseHdc($dc)
+    $frame.Save("$build\knell-$Arch.png",[Drawing.Imaging.ImageFormat]::Png)
+    $drawing.Dispose()
+    $frame.Dispose()
+}
+Save-Panel
+$label = [KnellWindow]::Caption($button)
+if ($label -cne 'Test') {
+    foreach ($number in 100..114) {
+        $item = [KnellWindow]::GetDlgItem($handle,$number)
+        Write-Host "$number · $([KnellWindow]::Caption($item))"
+    }
+    throw "Expected the local Test button, got '$label'."
+}
 [void][KnellWindow]::PostMessage($button,245,0,0)
 $timer = [Diagnostics.Stopwatch]::StartNew()
 do {
     Start-Sleep -Milliseconds 150
-    [void][KnellWindow]::SendMessage($statusLine,13,256,$caption)
-} while (!$caption.ToString().StartsWith('Tested ') -and $timer.Elapsed.TotalSeconds -lt 8)
-Write-Host "Knell $Arch · $($caption.ToString())"
-$bounds = New-Object KnellWindow+Rect
-if (![KnellWindow]::GetClientRect($handle, [ref] $bounds)) { throw 'No client area.' }
-$frame = New-Object Drawing.Bitmap $bounds.width,$bounds.height
-$drawing = [Drawing.Graphics]::FromImage($frame)
-$dc = $drawing.GetHdc()
-[void][KnellWindow]::PrintWindow($handle,$dc,3)
-$drawing.ReleaseHdc($dc)
-$frame.Save("$build\knell-$Arch.png",[Drawing.Imaging.ImageFormat]::Png)
-$drawing.Dispose()
-$frame.Dispose()
+    $caption = [KnellWindow]::Caption($statusLine)
+} while (!$caption.StartsWith('Tested ') -and $timer.Elapsed.TotalSeconds -lt 8)
+Write-Host "Knell $Arch · $caption"
+Save-Panel
 [void][KnellWindow]::PostMessage($handle,273,116,0)
 if (!$process.WaitForExit(5000) -or $process.ExitCode -ne 0) { throw 'Knell did not quit cleanly.' }
-if (!$caption.ToString().StartsWith('Tested ')) { throw 'Knell did not finish its local run.' }
+if (!$caption.StartsWith('Tested ')) { throw 'Knell did not finish its local run.' }
 $uninstaller = Get-ChildItem -LiteralPath $directory -Filter 'unins*.exe'
 $remove = Start-Process $uninstaller.FullName -ArgumentList $flags -Wait -PassThru
 if ($remove.ExitCode -ne 0 -or (Test-Path $exe) -or (Test-Path $link)) { throw 'Uninstall did not complete.' }
