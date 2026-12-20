@@ -24,10 +24,30 @@ int editValue(HWND hwnd, int maximum) {
     return value;
 }
 
-RECT windowSize(UINT dpi) {
-    RECT area{0, 0, MulDiv(Width, static_cast<int>(dpi), 96), MulDiv(Height, static_cast<int>(dpi), 96)};
-    AdjustWindowRectExForDpi(&area, style, FALSE, 0, dpi);
-    return area;
+RECT placement(UINT dpi, const RECT &work, const RECT *suggested = nullptr) {
+    RECT frame{};
+    AdjustWindowRectExForDpi(&frame, style, FALSE, 0, dpi);
+    int availableWidth = work.right - work.left - (frame.right - frame.left);
+    int availableHeight = work.bottom - work.top - (frame.bottom - frame.top);
+    int scale = std::min({static_cast<int>(dpi), availableWidth * 96 / Width, availableHeight * 96 / Height});
+    panel.dpi = static_cast<UINT>(std::max(72, scale));
+    LONG width = panel.px(Width) + frame.right - frame.left;
+    LONG height = panel.px(Height) + frame.bottom - frame.top;
+    LONG x = suggested ? suggested->left : work.left + (work.right - work.left - width) / 2;
+    LONG y = suggested ? suggested->top : work.top + (work.bottom - work.top - height) / 2;
+    x = std::clamp(x, work.left, std::max(work.left, work.right - width));
+    y = std::clamp(y, work.top, std::max(work.top, work.bottom - height));
+    return {x, y, x + width, y + height};
+}
+
+void fitWindow(HWND hwnd, UINT dpi, const RECT &suggested) {
+    MONITORINFO screen{};
+    screen.cbSize = sizeof(screen);
+    if (!GetMonitorInfoW(MonitorFromRect(&suggested, MONITOR_DEFAULTTONEAREST), &screen)) return;
+    auto rect = placement(dpi, screen.rcWork, &suggested);
+    SetWindowPos(hwnd, nullptr, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+    panel.layout();
 }
 
 void stopAndHide() {
@@ -49,7 +69,6 @@ LRESULT CALLBACK events(HWND hwnd, UINT msg, WPARAM key, LPARAM value) {
     switch (msg) {
     case WM_CREATE: {
         panel.window = hwnd;
-        panel.dpi = GetDpiForWindow(hwnd);
         panel.prefs.load();
         panel.build();
         panel.bind();
@@ -61,12 +80,16 @@ LRESULT CALLBACK events(HWND hwnd, UINT msg, WPARAM key, LPARAM value) {
     }
     case WM_DPICHANGED: {
         panel.stop();
-        panel.dpi = HIWORD(key);
-        RECT size = windowSize(panel.dpi);
-        auto r = reinterpret_cast<RECT *>(value);
-        SetWindowPos(hwnd, nullptr, r->left, r->top, size.right - size.left, size.bottom - size.top,
-                     SWP_NOZORDER | SWP_NOACTIVATE);
-        panel.layout();
+        fitWindow(hwnd, HIWORD(key), *reinterpret_cast<RECT *>(value));
+        return 0;
+    }
+    case WM_SETTINGCHANGE:
+        if (key != SPI_SETWORKAREA) break;
+        [[fallthrough]];
+    case WM_DISPLAYCHANGE: {
+        panel.stop();
+        RECT current{};
+        if (!IsIconic(hwnd) && GetWindowRect(hwnd, &current)) fitWindow(hwnd, GetDpiForWindow(hwnd), current);
         return 0;
     }
     case WM_ERASEBKGND:
@@ -173,7 +196,6 @@ LRESULT CALLBACK events(HWND hwnd, UINT msg, WPARAM key, LPARAM value) {
         if (key == PBT_APMSUSPEND || key == PBT_APMRESUMEAUTOMATIC) panel.stop();
         return TRUE;
     case WM_WTSSESSION_CHANGE:
-    case WM_DISPLAYCHANGE:
     case WM_QUERYENDSESSION:
         panel.stop();
         return TRUE;
@@ -464,12 +486,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     kind.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     kind.hIcon = panel.icon;
     if (!RegisterClassW(&kind)) return 1;
-    RECT size = windowSize(GetDpiForSystem()), work{};
-    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
-    int w = size.right - size.left, h = size.bottom - size.top;
-    HWND hwnd = CreateWindowExW(0, className, L"Knell", style, work.left + (work.right - work.left - w) / 2,
-                                work.top + std::max(0, static_cast<int>(work.bottom - work.top - h) / 2), w, h,
-                                nullptr, nullptr, instance, nullptr);
+    RECT work{};
+    if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) return 1;
+    auto start = placement(GetDpiForSystem(), work);
+    HWND hwnd = CreateWindowExW(0, className, L"Knell", style, start.left, start.top, start.right - start.left,
+                                start.bottom - start.top, nullptr, nullptr, instance, nullptr);
     if (!hwnd) return 1;
     ShowWindow(hwnd, SW_SHOWNORMAL);
     UpdateWindow(hwnd);

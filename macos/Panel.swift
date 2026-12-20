@@ -44,17 +44,23 @@ struct Panel: View {
                 .font(.system(size: 23, weight: .semibold))
                 .tracking(-0.7)
                 .accessibilityAddTraits(.isHeader)
-            Button("v\(clicker.updates.version)") { clicker.updates.check() }
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(finish.muted)
-                .padding(.horizontal, 6)
-                .frame(height: 21)
-                .background(finish.inset, in: RoundedRectangle(cornerRadius: 6))
-                .buttonStyle(.plain)
-                .disabled(clicker.busy || clicker.inputIssue != nil || clicker.updates.status == .checking)
-                .accessibilityLabel("Check for updates")
-                .accessibilityValue("Version \(clicker.updates.version)")
-                .help("Check for updates on GitHub")
+            Button {
+                clicker.updates.check()
+            } label: {
+                Text("v\(clicker.updates.version)")
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(finish.muted)
+                    .padding(.horizontal, 6)
+                    .frame(height: 21)
+                    .background(finish.inset, in: RoundedRectangle(cornerRadius: 6))
+                    .frame(minWidth: 44, minHeight: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(clicker.busy || clicker.inputIssue != nil || clicker.updates.status == .checking)
+            .accessibilityLabel("Check for updates")
+            .accessibilityValue("Version \(clicker.updates.version)")
+            .help("Check for updates on GitHub")
             Spacer()
             HStack(spacing: 7) {
                 Circle()
@@ -113,7 +119,7 @@ struct Panel: View {
                             }
                             Chevron()
                         }
-                        .padding(.vertical, 6)
+                        .frame(minHeight: 32)
                         .contentShape(Rectangle())
                     }
                     .menuIndicator(.hidden)
@@ -145,6 +151,7 @@ struct Panel: View {
                         }
                         Chevron().padding(.leading, 3)
                     }
+                    .frame(minHeight: 32)
                     .contentShape(Rectangle())
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(clicker.settings.shortcut.label)
@@ -313,7 +320,7 @@ private struct MouseChoice: View {
                     Text(option.name)
                         .font(.system(size: 12, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? finish.text : finish.muted)
-                        .frame(width: 56, height: 25)
+                        .frame(width: 56, height: 28)
                         .contentShape(Rectangle())
                         .background {
                             let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)

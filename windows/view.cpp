@@ -124,10 +124,16 @@ LRESULT CALLBACK rulerProc(HWND hwnd, UINT msg, WPARAM key, LPARAM param, UINT_P
 }
 
 LRESULT CALLBACK buttonProc(HWND hwnd, UINT msg, WPARAM key, LPARAM param, UINT_PTR, DWORD_PTR) {
-    if (msg == WM_MOUSEMOVE && !GetPropW(hwnd, L"KnellHover")) {
-        TRACKMOUSEEVENT event{sizeof(TRACKMOUSEEVENT), TME_LEAVE, hwnd, 0};
-        if (TrackMouseEvent(&event)) SetPropW(hwnd, L"KnellHover", reinterpret_cast<HANDLE>(1));
-        InvalidateRect(hwnd, nullptr, FALSE);
+    if (msg == WM_MOUSEMOVE) {
+        INPUT_MESSAGE_SOURCE source{};
+        bool touch = GetCurrentInputMessageSource(&source) && source.deviceType == IMDT_TOUCH;
+        if (touch) {
+            if (RemovePropW(hwnd, L"KnellHover")) InvalidateRect(hwnd, nullptr, FALSE);
+        } else if (!GetPropW(hwnd, L"KnellHover")) {
+            TRACKMOUSEEVENT event{sizeof(TRACKMOUSEEVENT), TME_LEAVE, hwnd, 0};
+            if (TrackMouseEvent(&event)) SetPropW(hwnd, L"KnellHover", reinterpret_cast<HANDLE>(1));
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
     }
     if (msg == WM_MOUSELEAVE || msg == WM_NCDESTROY) {
         RemovePropW(hwnd, L"KnellHover");
@@ -226,11 +232,11 @@ void Panel::layout() {
         MoveWindow(child, px(x), px(y), px(w), px(h), TRUE);
     };
     int badge = std::clamp(22 + static_cast<int>(version().size()) * 7, 68, 136);
-    place(About, 141, 25, badge, 25, captionFont);
-    place(Minus, 22, 88, 36, 36, symbols);
+    place(About, 141, 22, badge, 30, captionFont);
+    place(Minus, 22, 86, 40, 40, symbols);
     place(Rate, 68, 77, 140, 58, large);
     place(Unit, 213, 75, 142, 32, medium);
-    place(Plus, 370, 88, 36, 36, symbols);
+    place(Plus, 366, 86, 40, 40, symbols);
     place(Ruler, 16, 141, 396, 62, captionFont);
     place(Left, 211, 224, 58, 32, normal);
     place(Middle, 270, 224, 65, 32, normal);
@@ -385,6 +391,8 @@ void Panel::updateFields() const {
     text(Repeat, prefs.limit == 0 ? L"Until stopped" : (prefs.limit == 1 ? L"click" : L"clicks"));
     EnableWindow(control(Test), !busy() && !invalidRate && !invalidLimit);
     EnableWindow(control(Action), busy() || (!invalidRate && !invalidLimit));
+    EnableWindow(control(Minus), !busy() && prefs.rate > 1);
+    EnableWindow(control(Plus), !busy() && prefs.rate < prefs.maximum());
 }
 
 void Panel::refresh() {
@@ -402,6 +410,7 @@ void Panel::refresh() {
     text(Shortcut, shortcuts[prefs.shortcut].label);
     text(Action, busy() ? L"Stop" : L"Start in 3s");
     for (int i = About; i < Test; ++i) {
+        if (i == Minus || i == Plus) continue;
         EnableWindow(control(i), !busy() && !(i == About && checking));
         InvalidateRect(control(i), nullptr, FALSE);
     }

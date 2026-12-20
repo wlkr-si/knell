@@ -161,6 +161,7 @@ struct NumberBox: View {
 
 struct Ruler: View {
     @Binding var settings: Settings
+    @Binding var draft: String?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var scale
     @State private var hovering = false
@@ -209,6 +210,7 @@ struct Ruler: View {
             .onHover { hovering = $0 }
             .gesture(
                 DragGesture(minimumDistance: 0).onChanged { change in
+                    draft = nil
                     settings.value = unit.value(at: (change.location.x - inset) / span)
                 })
         }
@@ -228,6 +230,7 @@ struct Ruler: View {
     }
 
     private func step(_ delta: Int) {
+        draft = nil
         settings.value = max(1, min(settings.unit.maximum, settings.value + delta))
     }
 
@@ -274,7 +277,7 @@ struct Rate: View {
                                 Chevron()
                             }
                             .foregroundStyle(finish.text)
-                            .frame(minWidth: 96, alignment: .leading)
+                            .frame(minWidth: 96, minHeight: 28, alignment: .leading)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -295,7 +298,7 @@ struct Rate: View {
                 stepButton(1)
             }
             .frame(height: 66)
-            Ruler(settings: $settings)
+            Ruler(settings: $settings, draft: $draft)
         }
     }
 
@@ -307,7 +310,7 @@ struct Rate: View {
         } label: {
             Image(systemName: delta > 0 ? "plus" : "minus")
                 .font(.system(size: 14, weight: .medium))
-                .frame(width: 32, height: 32)
+                .frame(width: 36, height: 36)
         }
         .buttonStyle(Tactile(radius: 8))
         .disabled(!(1...settings.unit.maximum).contains(settings.value + delta))
