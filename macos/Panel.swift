@@ -109,6 +109,7 @@ struct Panel: View {
                                 Text("Until stopped")
                             } else {
                                 Text(clicker.settings.limit == 1 ? "click" : "clicks")
+                                    .frame(minWidth: 36, alignment: .leading)
                             }
                             Chevron()
                         }
@@ -210,21 +211,19 @@ struct Panel: View {
 
     private var actions: some View {
         HStack(spacing: 10) {
-            if !clicker.busy {
-                Button {
-                    clicker.tryLocally()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "cursorarrow.click.2").font(.system(size: 14))
-                        Text("Test")
-                    }
-                    .frame(width: 99, height: 41)
+            Button {
+                clicker.tryLocally()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "cursorarrow.click.2").font(.system(size: 14))
+                    Text("Test")
                 }
-                .buttonStyle(Tactile())
-                .disabled(clicker.inputIssue != nil)
-                .accessibilityLabel("Test clicks inside Knell")
-                .help("Try your settings inside Knell for up to three seconds")
+                .frame(width: 99, height: 41)
             }
+            .buttonStyle(Tactile())
+            .disabled(clicker.busy || clicker.inputIssue != nil)
+            .accessibilityLabel("Test clicks inside Knell")
+            .help("Try your settings inside Knell for up to three seconds")
             Button {
                 clicker.action()
             } label: {

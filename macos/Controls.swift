@@ -92,20 +92,19 @@ struct NumberBox: View {
 
     var body: some View {
         let display = draft ?? String(value)
-        let size: CGFloat = large ? (display.count > 4 ? 39 : 53) : 13
-        let width = min(String(maximum).count, max(1, display.count))
+        let size: CGFloat = large ? min(44, 220 / CGFloat(max(1, display.count))) : 13
         let finish = Finish(scheme: scheme)
         TextField("", text: Binding(get: { display }, set: accept))
             .labelsHidden()
             .textFieldStyle(.plain)
             .font(
                 .system(
-                    size: large && display.count > 5 ? max(13, 205 / CGFloat(display.count)) : size,
+                    size: size,
                     weight: large ? .medium : .regular, design: large ? .rounded : .default)
             )
             .monospacedDigit()
             .multilineTextAlignment(.center)
-            .frame(width: large ? CGFloat(width) * size * 0.68 + 5 : 70)
+            .frame(width: large ? 146 : 70, height: large ? 56 : 16)
             .padding(.vertical, large ? 0 : 4)
             .foregroundStyle(finish.text)
             .focused($editing)
@@ -248,8 +247,7 @@ struct Rate: View {
         VStack(spacing: 10) {
             HStack(spacing: 0) {
                 stepButton(-1)
-                Spacer(minLength: 3)
-                HStack(spacing: 7) {
+                HStack(spacing: 12) {
                     NumberBox(
                         value: $settings.value, maximum: settings.unit.maximum,
                         name: settings.unitLabel, large: true, draft: $draft)
@@ -276,6 +274,8 @@ struct Rate: View {
                                 Chevron()
                             }
                             .foregroundStyle(finish.text)
+                            .frame(minWidth: 96, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .menuIndicator(.hidden)
@@ -290,6 +290,7 @@ struct Rate: View {
                     .fixedSize()
                     .padding(.top, 6)
                 }
+                .padding(.leading, 9)
                 Spacer(minLength: 3)
                 stepButton(1)
             }
