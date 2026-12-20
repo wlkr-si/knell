@@ -72,7 +72,7 @@ LRESULT CALLBACK events(HWND hwnd, UINT msg, WPARAM key, LPARAM value) {
         panel.prefs.load();
         panel.build();
         panel.bind();
-        if (!panel.bound) panel.tell(L"Choose a different shortcut.");
+        panel.tell(L"");
         WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
         BOOL dark = TRUE;
         DwmSetWindowAttribute(hwnd, 20, &dark, sizeof(dark));
@@ -217,6 +217,9 @@ void Panel::tell(const std::wstring &s) {
         next = prefs.interval ? L"Enter an interval from 1 to 60,000 ms." : L"Enter a rate from 1 to 10,000.";
     else if (invalidLimit)
         next = L"Enter a count from 1 to 9,999,999.";
+    else if (next.empty() && !busy())
+        next = bound ? L"Point at a target, then press the shortcut."
+                     : L"That shortcut is in use. Choose another.";
     if (next != message) {
         message = next;
         text(Message, next);
@@ -309,7 +312,7 @@ void Panel::menu(int id) {
     prefs.save();
     refresh();
     if (id == Repeat && prefs.limit) SetFocus(control(Limit));
-    tell(bound ? L"" : L"Shortcut already in use. Choose another.");
+    tell(L"");
 }
 
 void Panel::command(int id) {

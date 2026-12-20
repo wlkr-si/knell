@@ -100,7 +100,7 @@ final class Clicker {
             if let message { return message }
             if !access { return "Turn on Knell in \(permissionName)." }
             if !hasShortcut { return "That shortcut is in use. Choose another." }
-            return "Use the shortcut to click at your pointer."
+            return "Point at a target, then press the shortcut."
         }
     }
 

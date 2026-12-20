@@ -156,7 +156,7 @@ void Panel::text(int id, const std::wstring &s) const {
     GetWindowTextW(control(id), current, 256);
     if (s != current) {
         SetWindowTextW(control(id), s.c_str());
-        InvalidateRect(control(id), nullptr, FALSE);
+        if (id != Message) InvalidateRect(control(id), nullptr, FALSE);
     }
 }
 
@@ -234,7 +234,7 @@ void Panel::layout() {
     int badge = std::clamp(22 + static_cast<int>(version().size()) * 7, 68, 136);
     place(About, 141, 22, badge, 30, captionFont);
     place(Minus, 22, 86, 40, 40, symbols);
-    place(Rate, 68, 77, 140, 58, large);
+    layoutRate();
     place(Unit, 213, 75, 142, 32, medium);
     place(Plus, 366, 86, 40, 40, symbols);
     place(Ruler, 16, 141, 396, 62, captionFont);
@@ -248,6 +248,13 @@ void Panel::layout() {
     place(Test, 22, 414, 108, 44, medium);
     place(Action, 140, 414, 266, 44, medium);
     InvalidateRect(window, nullptr, TRUE);
+}
+
+void Panel::layoutRate() const {
+    auto rateControl = control(Rate);
+    bool longInput = GetWindowTextLengthW(rateControl) > 5;
+    SetWindowFont(rateControl, longInput ? medium : large, FALSE);
+    MoveWindow(rateControl, px(68), px(longInput ? 95 : 77), px(140), px(longInput ? 22 : 58), TRUE);
 }
 
 void Panel::paint(HDC dc) const {
@@ -264,7 +271,15 @@ void Panel::paint(HDC dc) const {
     if (phase == Phase::Aiming) state = L"Starting in " + std::to_wstring(countdown);
     if (phase == Phase::Testing) state = L"Testing";
     if (phase == Phase::Clicking) state = L"Clicking";
-    label(dc, rect(215, 19, 191, 35), L"●   " + state, medium, busy() || invalid ? accent : muted, DT_RIGHT);
+    auto status = rect(215, 19, 191, 35);
+    label(dc, status, state, medium, muted, DT_RIGHT);
+    SIZE size{};
+    auto previous = SelectObject(dc, medium);
+    GetTextExtentPoint32W(dc, state.c_str(), static_cast<int>(state.size()), &size);
+    SelectObject(dc, previous);
+    status.right -= size.cx + px(8);
+    auto dot = busy() ? accent : invalid || !bound ? RGB(230, 153, 33) : RGB(57, 190, 112);
+    label(dc, status, L"●", medium, dot, DT_RIGHT);
     wchar_t alt[48]{};
     bool perMinute = prefs.interval && prefs.rate > 1000;
     double other = (perMinute ? 60000.0 : 1000.0) / prefs.rate;
@@ -307,6 +322,8 @@ void Panel::paintButton(const DRAWITEMSTRUCT &item) const {
                                   : card;
     if (hover) surface = active ? RGB(222, 222, 222) : selected ? RGB(80, 80, 80) : RGB(48, 48, 48);
     if (pressed) surface = active ? RGB(198, 198, 198) : RGB(63, 63, 63);
+    if (active && disabled) surface = card;
+    if (active && busy()) surface = pressed ? RGB(152, 44, 14) : hover ? RGB(195, 63, 22) : RGB(182, 53, 18);
     COLORREF outline = focused ? accent : sign || id == Test ? RGB(70, 70, 70) : surface;
     rounded(dc, r, px(onCard || id == About ? 6 : 9), surface, outline);
     wchar_t caption[128]{};
@@ -324,7 +341,7 @@ void Panel::paintButton(const DRAWITEMSTRUCT &item) const {
         r.left += px(10);
     }
     COLORREF color = disabled                                                  ? RGB(136, 136, 136)
-                     : active                                                  ? bg
+                     : active && !busy()                                       ? bg
                      : id == About || (id >= Left && id <= Right && !selected) ? muted
                                                                                : ink;
     auto font = reinterpret_cast<HFONT>(SendMessageW(item.hwndItem, WM_GETFONT, 0, 0));
@@ -385,7 +402,7 @@ void Panel::selectRate(int value) {
 
 void Panel::updateFields() const {
     auto rateFont = GetWindowTextLengthW(control(Rate)) > 5 ? medium : large;
-    if (GetWindowFont(control(Rate)) != rateFont) SetWindowFont(control(Rate), rateFont, TRUE);
+    if (GetWindowFont(control(Rate)) != rateFont) layoutRate();
     text(Unit, prefs.interval ? (prefs.rate == 1 ? L"millisecond" : L"milliseconds")
                               : (prefs.rate == 1 ? L"click / sec" : L"clicks / sec"));
     text(Repeat, prefs.limit == 0 ? L"Until stopped" : (prefs.limit == 1 ? L"click" : L"clicks"));
@@ -408,7 +425,10 @@ void Panel::refresh() {
     MoveWindow(control(Repeat), px(prefs.limit ? 294 : 211), px(274), px(prefs.limit ? 100 : 183), px(32),
                TRUE);
     text(Shortcut, shortcuts[prefs.shortcut].label);
-    text(Action, busy() ? L"Stop" : L"Start in 3s");
+    text(Action, phase == Phase::Testing  ? L"Stop test"
+                 : phase == Phase::Aiming ? L"Cancel countdown"
+                 : busy()                 ? L"Stop clicking"
+                                          : L"Start in 3s");
     for (int i = About; i < Test; ++i) {
         if (i == Minus || i == Plus) continue;
         EnableWindow(control(i), !busy() && !(i == About && checking));

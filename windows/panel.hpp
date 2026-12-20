@@ -50,6 +50,7 @@ struct Panel {
     void text(int id, const std::wstring &s) const;
     void build();
     void layout();
+    void layoutRate() const;
     void clearFonts();
     void paint(HDC dc) const;
     void paintButton(const DRAWITEMSTRUCT &item) const;

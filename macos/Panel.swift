@@ -4,6 +4,7 @@ struct Panel: View {
     private static let mark = Mark.image(size: 41)
     @Bindable var clicker: Clicker
     @State private var focusCount = false
+    @State private var versionHovered = false
     @Environment(\.colorScheme) private var scheme
     private var finish: Finish { Finish(scheme: scheme) }
 
@@ -52,11 +53,15 @@ struct Panel: View {
                     .foregroundStyle(finish.muted)
                     .padding(.horizontal, 6)
                     .frame(height: 21)
-                    .background(finish.inset, in: RoundedRectangle(cornerRadius: 6))
+                    .background(
+                        finish.text.opacity(versionHovered ? 0.12 : (finish.dark ? 0.07 : 0.045)),
+                        in: RoundedRectangle(cornerRadius: 6)
+                    )
                     .frame(minWidth: 44, minHeight: 32)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .onHover { versionHovered = $0 }
             .disabled(clicker.busy || clicker.inputIssue != nil || clicker.updates.status == .checking)
             .accessibilityLabel("Check for updates")
             .accessibilityValue("Version \(clicker.updates.version)")

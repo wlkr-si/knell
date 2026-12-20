@@ -127,7 +127,10 @@ struct NumberBox: View {
                     RoundedRectangle(cornerRadius: 5).fill(large ? .clear : finish.inset)
                         .overlay(
                             RoundedRectangle(cornerRadius: 5)
-                                .strokeBorder(draft != nil ? finish.orange : finish.line))
+                                .strokeBorder(draft != nil || editing ? finish.orange : finish.line))
+                } else if editing {
+                    Capsule().fill(finish.orange).frame(width: 112, height: 2)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
                 }
             }
             .accessibilityLabel(name)
@@ -246,11 +249,11 @@ struct Rate: View {
         VStack(spacing: 10) {
             HStack(spacing: 0) {
                 stepButton(-1)
-                HStack(spacing: 12) {
+                HStack(spacing: 6) {
                     NumberBox(
                         value: $settings.value, maximum: settings.unit.maximum,
                         name: settings.unitLabel, large: true, draft: $draft)
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 0) {
                         Menu {
                             ForEach(Unit.allCases, id: \.self) { unit in
                                 Button {
@@ -270,6 +273,7 @@ struct Rate: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Text(settings.unitLabel).font(.system(size: 13, weight: .semibold))
+                                    .frame(minWidth: 82, alignment: .leading)
                                 Chevron()
                             }
                             .foregroundStyle(finish.text)
@@ -287,9 +291,9 @@ struct Rate: View {
                             .font(.system(size: 12).monospacedDigit())
                     }
                     .fixedSize()
-                    .padding(.top, 6)
+                    .padding(.top, 1)
                 }
-                .padding(.leading, 9)
+                .padding(.leading, 7)
                 Spacer(minLength: 3)
                 stepButton(1)
             }
