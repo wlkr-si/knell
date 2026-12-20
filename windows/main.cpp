@@ -392,6 +392,7 @@ void Panel::arm(bool shortcut) {
 void Panel::launch(bool local) {
     phase = local ? Phase::Testing : Phase::Clicking;
     deadline = Clock::now() + 3s;
+    nextDisplay = Clock::now();
     if (!SetTimer(window, Tick, 32, nullptr) || !start(prefs, local)) {
         stop();
         tell(L"Couldn’t start. Try again.");
@@ -429,6 +430,8 @@ void Panel::tick() {
         stop();
         return;
     }
+    if (now < nextDisplay) return;
+    nextDisplay = now + 100ms;
     tell(std::to_wstring(progress.clicks) + (progress.clicks == 1 ? L" click" : L" clicks") +
          (phase == Phase::Testing ? L" tested" : L" sent"));
 }

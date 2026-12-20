@@ -19,12 +19,11 @@ struct Tactile: ButtonStyle {
     var radius: CGFloat = 9
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         Surface(
             configuration: configuration, finish: Finish(scheme: scheme), kind: kind,
-            radius: radius, reduceMotion: reduceMotion
+            radius: radius
         )
         .opacity(enabled ? 1 : 0.43)
     }
@@ -34,7 +33,6 @@ struct Tactile: ButtonStyle {
         let finish: Finish
         let kind: Kind
         let radius: CGFloat
-        let reduceMotion: Bool
         @State private var hovering = false
 
         var body: some View {
@@ -48,8 +46,6 @@ struct Tactile: ButtonStyle {
                     shape.strokeBorder(border, lineWidth: 1)
                     shape.fill(ink.opacity(configuration.isPressed ? 0.11 : (hovering ? 0.055 : 0)))
                 }
-                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.975 : 1)
-                .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
                 .onHover { hovering = $0 }
         }
 

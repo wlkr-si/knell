@@ -38,7 +38,7 @@ struct Panel {
     bool inTray = false;
     bool invalidRate = false, invalidLimit = false;
     int countdown = 0;
-    Clock::time_point deadline{};
+    Clock::time_point deadline{}, nextDisplay{};
     std::wstring message;
     HFONT normal{}, medium{}, large{}, title{}, captionFont{}, symbols{};
     HICON icon{};
