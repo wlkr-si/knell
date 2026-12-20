@@ -168,8 +168,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(test) { return !clicker.busy && clicker.inputIssue == nil }
+        if item.action == #selector(primary) {
+            return clicker.busy || !clicker.access || clicker.inputIssue == nil
+        }
         if item.action == #selector(checkForUpdates) {
-            return !clicker.busy && clicker.updates.status != .checking
+            return !clicker.busy && clicker.inputIssue == nil && clicker.updates.status != .checking
         }
         return true
     }

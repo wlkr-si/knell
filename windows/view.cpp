@@ -3,6 +3,7 @@
 #include <gdiplus.h>
 #include <initguid.h>
 #include <oleacc.h>
+#include <windowsx.h>
 #include <vector>
 
 namespace knell {
@@ -139,8 +140,8 @@ LRESULT CALLBACK buttonProc(HWND hwnd, UINT msg, WPARAM key, LPARAM param, UINT_
     return DefSubclassProc(hwnd, msg, key, param);
 }
 
-std::wstring compact(int value) {
-    return value >= 1000 ? std::to_wstring(value / 1000) + L"k" : std::to_wstring(value);
+std::wstring compact(int value, bool interval) {
+    return value >= 1000 ? std::to_wstring(value / 1000) + (interval ? L"s" : L"k") : std::to_wstring(value);
 }
 }
 
@@ -168,7 +169,7 @@ void Panel::build() {
     button(About, (L"v" + version()).c_str());
     button(Minus, L"Decrease speed");
     add(Rate, L"EDIT", L"", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL);
-    SendMessageW(control(Rate), EM_SETLIMITTEXT, 5, 0);
+    SendMessageW(control(Rate), EM_SETLIMITTEXT, 15, 0);
     button(Unit, L"clicks / sec");
     button(Plus, L"Increase speed");
     HWND track = add(Ruler, TRACKBAR_CLASSW, L"Click rate", TBS_NOTICKS);
@@ -177,7 +178,7 @@ void Panel::build() {
     button(Middle, L"Middle");
     button(Right, L"Right");
     add(Limit, L"EDIT", L"", ES_NUMBER | ES_CENTER | ES_AUTOHSCROLL);
-    SendMessageW(control(Limit), EM_SETLIMITTEXT, 7, 0);
+    SendMessageW(control(Limit), EM_SETLIMITTEXT, 15, 0);
     button(Repeat, L"Until stopped");
     button(Shortcut, L"Ctrl + Shift + Space");
     button(Test, L"Test");
@@ -224,7 +225,8 @@ void Panel::layout() {
         SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(face), FALSE);
         MoveWindow(child, px(x), px(y), px(w), px(h), TRUE);
     };
-    place(About, 141, 25, 68, 25, captionFont);
+    int badge = std::clamp(22 + static_cast<int>(version().size()) * 7, 68, 136);
+    place(About, 141, 25, badge, 25, captionFont);
     place(Minus, 22, 88, 36, 36, symbols);
     place(Rate, 68, 77, 140, 58, large);
     place(Unit, 213, 75, 142, 32, medium);
@@ -250,11 +252,13 @@ void Panel::paint(HDC dc) const {
     DrawIconEx(dc, px(22), px(18), icon, px(39), px(39), 0, nullptr, DI_NORMAL);
     label(dc, rect(72, 17, 63, 39), L"Knell", title, ink);
     std::wstring state = !bound ? L"Shortcut busy" : L"Ready";
+    bool invalid = invalidRate || invalidLimit;
+    if (invalid) state = L"Check input";
     if (phase == Phase::Waiting) state = L"Release keys";
     if (phase == Phase::Aiming) state = L"Starting in " + std::to_wstring(countdown);
     if (phase == Phase::Testing) state = L"Testing";
     if (phase == Phase::Clicking) state = L"Clicking";
-    label(dc, rect(215, 19, 191, 35), L"●   " + state, medium, busy() ? accent : muted, DT_RIGHT);
+    label(dc, rect(215, 19, 191, 35), L"●   " + state, medium, busy() || invalid ? accent : muted, DT_RIGHT);
     wchar_t alt[48]{};
     bool perMinute = prefs.interval && prefs.rate > 1000;
     double other = (perMinute ? 60000.0 : 1000.0) / prefs.rate;
@@ -264,7 +268,7 @@ void Panel::paint(HDC dc) const {
         alternate.pop_back();
     if (alternate.back() == L'.') alternate.pop_back();
     alternate += !prefs.interval ? L" ms apart" : (perMinute ? L" / min" : L" / sec");
-    label(dc, rect(224, 107, 144, 24), alternate, normal, muted);
+    if (!invalidRate) label(dc, rect(224, 107, 144, 24), alternate, normal, muted);
     rounded(dc, rect(22, 215, 384, 150), px(14), card, border);
     for (int y : {265, 315})
         fill(dc, rect(36, y, 356, 1), border);
@@ -273,8 +277,8 @@ void Panel::paint(HDC dc) const {
     label(dc, rect(40, 315, 140, 50), L"Shortcut", medium, ink);
     if (prefs.limit)
         rounded(dc, rect(194, 275, 98, 30), px(6), RGB(16, 16, 16),
-                GetFocus() == control(Limit) ? accent : border);
-    if (GetFocus() == control(Rate)) fill(dc, rect(82, 135, 112, 2), accent);
+                invalidLimit || GetFocus() == control(Limit) ? accent : border);
+    if (invalidRate || GetFocus() == control(Rate)) fill(dc, rect(82, 135, 112, 2), accent);
 }
 
 void Panel::paintButton(const DRAWITEMSTRUCT &item) const {
@@ -335,8 +339,8 @@ void Panel::paintRuler(HWND ruler, HDC dc) const {
         COLORREF tone = x <= current ? accent : major ? RGB(145, 145, 145) : RGB(75, 75, 75);
         fill(dc, RECT{x, px(major ? 11 : 23), x + px(1), px(34)}, tone);
         if (major)
-            label(dc, RECT{x - px(19), px(36), x + px(19), px(56)}, compact(scale[i / 5]), captionFont, muted,
-                  DT_CENTER);
+            label(dc, RECT{x - px(19), px(36), x + px(19), px(56)}, compact(scale[i / 5], prefs.interval),
+                  captionFont, muted, DT_CENTER);
     }
     rounded(dc, RECT{current - px(2), px(5), current + px(2), px(37)}, px(1), accent, accent);
     if (GetFocus() == ruler) fill(dc, RECT{px(6), px(59), rect.right - px(6), px(61)}, accent);
@@ -354,6 +358,8 @@ void Panel::moveRuler(int x) {
 }
 
 void Panel::selectRate(int value) {
+    bool wasInvalid = invalidRate;
+    invalidRate = false;
     prefs.rate = std::clamp(value, 1, prefs.maximum());
     editing = true;
     text(Rate, std::to_wstring(prefs.rate));
@@ -364,22 +370,42 @@ void Panel::selectRate(int value) {
     InvalidateRect(control(Ruler), nullptr, FALSE);
     RECT speed{px(212), px(107), px(368), px(132)};
     InvalidateRect(window, &speed, FALSE);
+    updateFields();
+    if (wasInvalid) {
+        tell(L"");
+        InvalidateRect(window, nullptr, FALSE);
+    }
+}
+
+void Panel::updateFields() const {
+    auto rateFont = GetWindowTextLengthW(control(Rate)) > 5 ? medium : large;
+    if (GetWindowFont(control(Rate)) != rateFont) SetWindowFont(control(Rate), rateFont, TRUE);
+    text(Unit, prefs.interval ? (prefs.rate == 1 ? L"millisecond" : L"milliseconds")
+                              : (prefs.rate == 1 ? L"click / sec" : L"clicks / sec"));
+    text(Repeat, prefs.limit == 0 ? L"Until stopped" : (prefs.limit == 1 ? L"click" : L"clicks"));
+    EnableWindow(control(Test), !busy() && !invalidRate && !invalidLimit);
+    EnableWindow(control(Action), busy() || (!invalidRate && !invalidLimit));
 }
 
 void Panel::refresh() {
-    selectRate(prefs.rate);
-    text(Unit, prefs.interval ? L"milliseconds" : L"clicks / sec");
+    if (!invalidRate) selectRate(prefs.rate);
+    text(Minus, prefs.interval ? L"Decrease interval" : L"Decrease rate");
+    text(Plus, prefs.interval ? L"Increase interval" : L"Increase rate");
     ShowWindow(control(Limit), prefs.limit ? SW_SHOW : SW_HIDE);
-    if (prefs.limit) text(Limit, std::to_wstring(prefs.limit));
+    if (prefs.limit && !invalidLimit) {
+        editing = true;
+        text(Limit, std::to_wstring(prefs.limit));
+        editing = false;
+    }
     MoveWindow(control(Repeat), px(prefs.limit ? 294 : 211), px(274), px(prefs.limit ? 100 : 183), px(32),
                TRUE);
-    text(Repeat, prefs.limit ? L"clicks" : L"Until stopped");
     text(Shortcut, shortcuts[prefs.shortcut].label);
     text(Action, busy() ? L"Stop" : L"Start in 3s");
-    for (int i = About; i <= Test; ++i) {
+    for (int i = About; i < Test; ++i) {
         EnableWindow(control(i), !busy() && !(i == About && checking));
         InvalidateRect(control(i), nullptr, FALSE);
     }
+    updateFields();
     InvalidateRect(window, nullptr, FALSE);
     tray();
 }

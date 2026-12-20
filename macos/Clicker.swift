@@ -9,8 +9,23 @@ final class Clicker {
         case testing, running
     }
 
+    var rateDraft: String?
+    var countDraft: String?
+
+    var inputIssue: String? {
+        if rateDraft != nil {
+            return settings.unit == .perSecond
+                ? "Enter a rate from 1 to 10,000 clicks per second."
+                : "Enter an interval from 1 to 60,000 milliseconds."
+        }
+        if countDraft != nil { return "Enter a count from 1 to 9,999,999." }
+        return nil
+    }
+
     var settings: Settings {
         didSet {
+            if settings.value != oldValue.value || settings.unit != oldValue.unit { rateDraft = nil }
+            if settings.limit != oldValue.limit { countDraft = nil }
             if let store { settings.save(to: store) }
             if oldValue.shortcut != settings.shortcut { bindShortcut() }
             if settings != oldValue, !busy {
@@ -49,7 +64,14 @@ final class Clicker {
     var busy: Bool { phase != .idle }
     var status: String {
         switch phase {
-        case .idle: access ? (hasShortcut ? "Ready" : "Shortcut busy") : "Setup"
+        case .idle:
+            if inputIssue != nil {
+                "Check input"
+            } else if !access {
+                "Setup"
+            } else {
+                hasShortcut ? "Ready" : "Shortcut busy"
+            }
         case .aiming(let seconds): "Starting in \(seconds)"
         case .testing: "Testing"
         case .running: "Clicking"
@@ -71,9 +93,10 @@ final class Clicker {
             return "Move your pointer to the target."
         case .running:
             return settings.limit > 0
-                ? "\(clicks.formatted()) of \(settings.limit.formatted()) clicks"
+                ? "\(clicks.formatted()) of \(settings.limit.formatted()) \(settings.limit == 1 ? "click" : "clicks")"
                 : "\(count) at the pointer"
         case .idle:
+            if let inputIssue { return inputIssue }
             if let message { return message }
             if !access { return "Turn on Knell in \(permissionName)." }
             if !hasShortcut { return "That shortcut is in use. Choose another." }
@@ -115,7 +138,7 @@ final class Clicker {
             stop()
         } else {
             refreshAccess()
-            if access { launch(test: false) }
+            if access && inputIssue == nil { launch(test: false) }
         }
     }
 
@@ -130,7 +153,7 @@ final class Clicker {
             requestAccess()
             return
         }
-        guard armStop() else { return }
+        guard inputIssue == nil, armStop() else { return }
         clicks = 0
         message = nil
         deadline = .now.advanced(by: .seconds(3))
@@ -139,7 +162,7 @@ final class Clicker {
     }
 
     func tryLocally() {
-        guard !busy else { return }
+        guard !busy, inputIssue == nil else { return }
         launch(test: true)
     }
 

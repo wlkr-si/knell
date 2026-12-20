@@ -11,7 +11,7 @@ struct Panel: View {
         VStack(spacing: 0) {
             header
                 .padding(.bottom, 13)
-            Rate(settings: $clicker.settings)
+            Rate(settings: $clicker.settings, draft: $clicker.rateDraft)
                 .disabled(clicker.busy)
                 .padding(.horizontal, 3)
             controls
@@ -51,7 +51,7 @@ struct Panel: View {
                 .frame(height: 21)
                 .background(finish.inset, in: RoundedRectangle(cornerRadius: 6))
                 .buttonStyle(.plain)
-                .disabled(clicker.busy || clicker.updates.status == .checking)
+                .disabled(clicker.busy || clicker.inputIssue != nil || clicker.updates.status == .checking)
                 .accessibilityLabel("Check for updates")
                 .accessibilityValue("Version \(clicker.updates.version)")
                 .help("Check for updates on GitHub")
@@ -73,7 +73,9 @@ struct Panel: View {
 
     private var indicator: Color {
         if clicker.busy { return finish.orange }
-        if clicker.access && clicker.hasShortcut { return Color(red: 0.19, green: 0.69, blue: 0.4) }
+        if clicker.inputIssue == nil && clicker.access && clicker.hasShortcut {
+            return Color(red: 0.19, green: 0.69, blue: 0.4)
+        }
         return Color(red: 0.90, green: 0.60, blue: 0.13)
     }
 
@@ -88,7 +90,7 @@ struct Panel: View {
                     if clicker.settings.limit > 0 {
                         NumberBox(
                             value: $clicker.settings.limit, maximum: 9_999_999,
-                            name: "Number of clicks", focusRequest: $focusCount)
+                            name: "Number of clicks", focusRequest: $focusCount, draft: $clicker.countDraft)
                     }
                     Menu {
                         repeatOption(0, title: "Until stopped")
@@ -195,6 +197,7 @@ struct Panel: View {
 
     private func repeatOption(_ count: Int, title: String) -> some View {
         Button {
+            clicker.countDraft = nil
             clicker.settings.limit = count
         } label: {
             if count == clicker.settings.limit {
@@ -218,6 +221,7 @@ struct Panel: View {
                     .frame(width: 99, height: 41)
                 }
                 .buttonStyle(Tactile())
+                .disabled(clicker.inputIssue != nil)
                 .accessibilityLabel("Test clicks inside Knell")
                 .help("Try your settings inside Knell for up to three seconds")
             }
@@ -247,6 +251,7 @@ struct Panel: View {
                 .frame(height: 41)
             }
             .buttonStyle(Tactile(kind: clicker.busy ? .stop : .primary))
+            .disabled(!clicker.busy && clicker.access && clicker.inputIssue != nil)
             .help(
                 clicker.busy
                     ? "Stop now"
@@ -269,7 +274,7 @@ private struct ClickDetail: View {
     let clicker: Clicker
 
     var body: some View {
-        switch clicker.updates.status {
+        switch clicker.inputIssue == nil ? clicker.updates.status : .idle {
         case .idle: Text(clicker.detail)
         case .checking: Text("Checking for updates…")
         case .current: Text("Knell \(clicker.updates.version) is up to date.")

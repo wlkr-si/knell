@@ -11,6 +11,7 @@ constexpr DWORD style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDR
 UINT trayCreated{};
 
 int editValue(HWND hwnd, int maximum) {
+    if (GetWindowTextLengthW(hwnd) > (maximum == 9999999 ? 7 : 5)) return 0;
     wchar_t chars[16]{};
     GetWindowTextW(hwnd, chars, 16);
     int value = 0;
@@ -109,6 +110,7 @@ LRESULT CALLBACK events(HWND hwnd, UINT msg, WPARAM key, LPARAM value) {
             }
             if (note == EN_CHANGE) {
                 int n = editValue(field, id == Limit ? 9999999 : panel.prefs.maximum());
+                (id == Limit ? panel.invalidLimit : panel.invalidRate) = !n;
                 if (n) {
                     if (id == Limit)
                         panel.prefs.limit = n;
@@ -116,22 +118,23 @@ LRESULT CALLBACK events(HWND hwnd, UINT msg, WPARAM key, LPARAM value) {
                         panel.prefs.rate = n;
                         SendMessageW(panel.control(Ruler), TBM_SETPOS, FALSE, n);
                         InvalidateRect(panel.control(Ruler), nullptr, FALSE);
-                        InvalidateRect(hwnd, nullptr, FALSE);
                     }
-                    panel.tell(L"");
-                } else {
-                    panel.tell(id == Limit            ? L"Enter a count from 1 to 9,999,999."
-                               : panel.prefs.interval ? L"Enter an interval from 1 to 60,000 ms."
-                                                      : L"Enter a rate from 1 to 10,000.");
                 }
+                panel.updateFields();
+                panel.tell(L"");
+                InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
         }
         if (id == IDCANCEL) {
             if (panel.busy())
                 panel.stop();
-            else
+            else {
+                panel.invalidRate = panel.invalidLimit = false;
+                panel.refresh();
+                panel.tell(L"");
                 SetFocus(panel.control(Action));
+            }
         } else if (note == BN_CLICKED) {
             panel.command(id);
         }
@@ -187,9 +190,14 @@ LRESULT CALLBACK events(HWND hwnd, UINT msg, WPARAM key, LPARAM value) {
 }
 
 void Panel::tell(const std::wstring &s) {
-    if (s != message) {
-        message = s;
-        text(Message, s);
+    std::wstring next = s;
+    if (invalidRate)
+        next = prefs.interval ? L"Enter an interval from 1 to 60,000 ms." : L"Enter a rate from 1 to 10,000.";
+    else if (invalidLimit)
+        next = L"Enter a count from 1 to 9,999,999.";
+    if (next != message) {
+        message = next;
+        text(Message, next);
     }
 }
 
@@ -265,10 +273,12 @@ void Panel::menu(int id) {
         return;
     }
     if (busy()) return;
+    if (id == Unit) invalidRate = false;
     if (id == Unit && prefs.interval != (item == 2)) {
         prefs.rate = std::max(1, static_cast<int>(std::lround(1000.0 / prefs.rate)));
         prefs.interval = item == 2;
     } else if (id == Repeat) {
+        invalidLimit = false;
         prefs.limit = item == 2 ? (prefs.limit ? prefs.limit : 10) : 0;
     } else if (id == Shortcut) {
         prefs.shortcut = item - 1;
@@ -332,12 +342,9 @@ void Panel::command(int id) {
 }
 
 bool Panel::valid() {
-    bool count = prefs.limit && !editValue(control(Limit), 9999999);
-    if (!count && editValue(control(Rate), prefs.maximum())) return true;
-    tell(count            ? L"Enter a count from 1 to 9,999,999."
-         : prefs.interval ? L"Enter an interval from 1 to 60,000 ms."
-                          : L"Enter a rate from 1 to 10,000.");
-    SetFocus(control(count ? Limit : Rate));
+    if (!invalidRate && !invalidLimit) return true;
+    tell(L"");
+    SetFocus(control(invalidRate ? Rate : Limit));
     return false;
 }
 

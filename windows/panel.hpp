@@ -36,6 +36,7 @@ struct Panel {
     Phase phase = Phase::Idle;
     bool bound = false, escape = false, checking = false, newer = false, editing = false, ignoreToggle = false;
     bool inTray = false;
+    bool invalidRate = false, invalidLimit = false;
     int countdown = 0;
     Clock::time_point deadline{};
     std::wstring message;
@@ -55,6 +56,7 @@ struct Panel {
     void paintRuler(HWND ruler, HDC dc) const;
     void moveRuler(int x);
     void selectRate(int value);
+    void updateFields() const;
     void refresh();
     void tell(const std::wstring &s);
     void bind();

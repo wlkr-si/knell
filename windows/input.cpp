@@ -1,4 +1,5 @@
 #include "knell.hpp"
+#include <string_view>
 
 namespace knell {
 namespace {
@@ -118,6 +119,7 @@ std::wstring finish(bool local) {
     if (result.clicks < 2 || seconds <= 0) return count + L" tested inside Knell.";
     wchar_t rate[48]{};
     swprintf_s(rate, 48, L"%.1f", static_cast<double>(result.clicks - 1) / seconds);
-    return L"Tested " + count + L"  ·  " + rate + L" clicks/sec";
+    return L"Tested " + count + L"  ·  " + rate +
+           (std::wstring_view(rate) == L"1.0" ? L" click/sec" : L" clicks/sec");
 }
 }

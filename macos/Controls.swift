@@ -86,20 +86,22 @@ struct NumberBox: View {
     let name: String
     var large = false
     var focusRequest: Binding<Bool> = .constant(false)
-    @State private var draft: String?
+    @Binding var draft: String?
     @FocusState private var editing: Bool
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let display = draft ?? String(value)
         let size: CGFloat = large ? (display.count > 4 ? 39 : 53) : 13
-        let width = max(1, display.count)
+        let width = min(String(maximum).count, max(1, display.count))
         let finish = Finish(scheme: scheme)
         TextField("", text: Binding(get: { display }, set: accept))
             .labelsHidden()
             .textFieldStyle(.plain)
             .font(
-                .system(size: size, weight: large ? .medium : .regular, design: large ? .rounded : .default)
+                .system(
+                    size: large && display.count > 5 ? max(13, 205 / CGFloat(display.count)) : size,
+                    weight: large ? .medium : .regular, design: large ? .rounded : .default)
             )
             .monospacedDigit()
             .multilineTextAlignment(.center)
@@ -114,9 +116,6 @@ struct NumberBox: View {
                     focusRequest.wrappedValue = false
                 }
             }
-            .onChange(of: editing) { _, focused in
-                if !focused { draft = nil }
-            }
             .onExitCommand {
                 editing = false
                 draft = nil
@@ -129,13 +128,15 @@ struct NumberBox: View {
                 }
             }
             .background {
-                if !large {
-                    RoundedRectangle(cornerRadius: 5).fill(finish.inset)
-                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(finish.line))
+                if !large || draft != nil {
+                    RoundedRectangle(cornerRadius: 5).fill(large ? .clear : finish.inset)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 5)
+                                .strokeBorder(draft != nil ? finish.orange : finish.line))
                 }
             }
             .accessibilityLabel(name)
-            .accessibilityValue(String(value))
+            .accessibilityValue(display)
             .help("Enter a number from 1 to \(maximum.formatted())")
     }
 
@@ -149,8 +150,7 @@ struct NumberBox: View {
             draft = nil
             value = number
         } else {
-            draft = nil
-            NSSound.beep()
+            draft = digits.count <= 15 && digits.allSatisfy { $0.isASCII && $0.isNumber } ? digits : ""
         }
     }
 
@@ -240,6 +240,7 @@ struct Ruler: View {
 
 struct Rate: View {
     @Binding var settings: Settings
+    @Binding var draft: String?
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -251,11 +252,12 @@ struct Rate: View {
                 HStack(spacing: 7) {
                     NumberBox(
                         value: $settings.value, maximum: settings.unit.maximum,
-                        name: settings.unitLabel, large: true)
+                        name: settings.unitLabel, large: true, draft: $draft)
                     VStack(alignment: .leading, spacing: 3) {
                         Menu {
                             ForEach(Unit.allCases, id: \.self) { unit in
                                 Button {
+                                    draft = nil
                                     settings.changeUnit(unit)
                                 } label: {
                                     let name =
@@ -280,6 +282,8 @@ struct Rate: View {
                         .fixedSize()
                         .help("Change rate units")
                         Text(settings.alternate)
+                            .opacity(draft == nil ? 1 : 0)
+                            .accessibilityHidden(draft != nil)
                             .foregroundStyle(finish.muted)
                             .font(.system(size: 12).monospacedDigit())
                     }
@@ -297,6 +301,7 @@ struct Rate: View {
     private func stepButton(_ delta: Int) -> some View {
         let action = delta > 0 ? "Increase" : "Decrease"
         return Button {
+            draft = nil
             settings.value = max(1, min(settings.unit.maximum, settings.value + delta))
         } label: {
             Image(systemName: delta > 0 ? "plus" : "minus")
