@@ -1,7 +1,5 @@
 # Knell
 
-[![Part of WLKR.SI](https://wlkr.si/badge.svg)](https://wlkr.si)
-
 A small, native auto clicker for Mac and Windows. Point at a target and press **Control + Shift + Space** to start. Press it again to stop.
 
 [Download Knell](https://wlkr.si/knell) · [Releases](https://github.com/wlkr-si/knell/releases) · [Build on Mac](#build-on-mac) · [Build on Windows](#build-on-windows)
