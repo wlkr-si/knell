@@ -1,0 +1,80 @@
+namespace updates
+
+@derive(std.Json, std.Eq)
+pub struct Receipt {
+    pub app: str,
+    pub artifact: str,
+    pub channel: str,
+    pub sequence: u64,
+    pub sha256: str,
+}
+
+pub struct Offer {
+    pub receipt: Receipt,
+    pub decision: release.Decision,
+}
+
+priv fn older(candidate: str, running: str) -> bool {
+    let a = candidate.split("-")[0].split(".")
+    let b = running.split("-")[0].split(".")
+    for i in 0..3 {
+        let left = std.num.parse_u64(a[i]) ?? return true
+        let right = std.num.parse_u64(b[i]) ?? return true
+        if left != right { return left < right }
+    }
+    false
+}
+
+pub fn check(c: release.Config, install: release.Install, scratch: str, previous: Option<Receipt>) -> Offer
+    needs { std.sys.FsSys, std.sys.Random, std.os.Libc, std.sys.Process } fails { release.Fault }
+{
+    let base = c.validate()?
+    if install.version != c.version || install.target != c.target { fail .WrongTarget }
+    if install.sha256 is .Some(hash) && !release.is_sha256(hash) { fail .Digest }
+    let fetched = release.fetch_snapshot(c, scratch)?
+    let manifest = release.parse_manifest_at(fetched.source, base.path)?
+    if manifest.app != c.app || manifest.artifact != c.artifact || manifest.channel != c.channel { fail .WrongTarget }
+    if previous is .Some(old) {
+        if old.app != c.app || old.artifact != c.artifact || old.channel != c.channel { fail .WrongTarget }
+        if old.sequence < 1 || !release.is_sha256(old.sha256) { fail .Malformed }
+        if manifest.sequence < old.sequence ||
+            (manifest.sequence == old.sequence && old.sha256 != fetched.sha256) { fail .StaleFeed }
+    }
+    let decision = release.decide_with(c, fetched.source, install)
+    if decision is .Reject { .. } { fail .Malformed }
+    if decision is .Install { download, .. } {
+        if download.version() == c.version && install.sha256 is .Some(_) { fail .Digest }
+        if c.channel == "stable" && (download.version().contains("-") || older(download.version(), c.version)) {
+            fail .Regression
+        }
+    }
+    let receipt = Receipt {
+        app: c.app.clone(), artifact: c.artifact.clone(), channel: c.channel.clone(),
+        sequence: manifest.sequence, sha256: fetched.sha256.clone(),
+    }
+    Offer { receipt, decision }
+}
+
+pub fn automatic(app: str, enabled: bool) -> bool {
+    enabled && app != "knell"
+}
+
+pub fn due(elapsed_ns: u64, since_check_ns: Option<u64>) -> bool {
+    if since_check_ns is .Some(ns) { ns >= INTERVAL_NS } else { elapsed_ns >= STARTUP_NS }
+}
+
+pub const TOOLTIP: str = "Check for updates"
+pub const CREDIT: str = "WLKR.SI ↗"
+
+pub fn menu(state: release.Status) -> str {
+    match state {
+        .Idle | .UpToDate => "Check for Updates…",
+        .Checking => "Checking for Updates…",
+        .Available(download) => "Update to ${download.version()}…",
+        .Downloading { .. } => "Downloading Update…",
+        .ReadyToRestart { .. } => "Restart to Update…",
+        .Notify { .. } => "View Release…",
+        .SwitchChannel { .. } => "Review Channel Switch…",
+        .Error(_) => "Retry Update Check…",
+    }
+}

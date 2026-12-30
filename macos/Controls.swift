@@ -76,6 +76,20 @@ struct Tactile: ButtonStyle {
     }
 }
 
+struct Inline: ButtonStyle {
+    var height: CGFloat = 24
+    @Environment(\.colorScheme) private var scheme
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.semibold)
+            .underline()
+            .foregroundStyle(Finish(scheme: scheme).text.opacity(configuration.isPressed ? 0.6 : 1))
+            .frame(minHeight: height)
+            .contentShape(Rectangle())
+    }
+}
+
 struct NumberBox: View {
     @Binding var value: Int
     let maximum: Int

@@ -1,0 +1,187 @@
+namespace knell
+
+priv const STEP: std.time.Duration = std.time.Duration { ns: 100000000 }
+
+priv fn output(text: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out("$text\n") ?? ()
+}
+
+priv fn error(code: str, message: str) -> u8 needs { std.sys.Stdio } {
+    output("{\"code\":${std.json.encode(code)},\"error\":${std.json.encode(message)}}")
+    if code == "usage" { 2 } else { 1 }
+}
+
+priv fn system(program: str, move args: Vec<str>) -> Option<str> needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    cmd.args = move args
+    cmd.env = .Some(["PATH=/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL=C"])
+    cmd.timeout_ns = 15000000000
+    let result = std.sys.Process.run_status(cmd) ?? return .None
+    if result.status is .Code { code: 0 } { .Some(result.stdout) } else { .None }
+}
+
+priv fn processes(bundle: str) -> Vec<str> needs { std.sys.Process } {
+    let listing = system("/bin/ps", ["-axo", "pid=,comm="]) ?? return []
+    let suffix = " $bundle/Contents/MacOS/Knell"
+    let found: Vec<str> = []
+    for line in listing.lines() {
+        if line.ends_with(suffix) { found.push(line[0..line.len() - suffix.len()].trim().clone()) }
+    }
+    found
+}
+
+priv fn exited(pid: str, steps: u64) -> bool needs { std.sys.Process, std.sys.Clock } {
+    for _ in 0..steps {
+        if system("/bin/ps", ["-p", pid.clone(), "-o", "pid="]) is .None { return true }
+        std.sys.Clock.sleep(STEP)
+    }
+    false
+}
+
+priv fn open(bundle: str, home: str, background: bool, move extra: Vec<str>) -> bool
+    needs { std.sys.Process, std.sys.Env }
+{
+    let args: Vec<str> = ["-n"]
+    if background { args.push("-g") }
+    if home.len() > 0 {
+        args.push("--env")
+        args.push("KNELL_HOME=$home")
+        let feed = std.sys.Env.var("KNELL_UPDATE_FEED") ?? ""
+        if feed.len() > 0 {
+            args.push("--env")
+            args.push("KNELL_UPDATE_FEED=$feed")
+        }
+    }
+    args.push(bundle.clone())
+    args.push("--args")
+    if background { args.push("--background") }
+    for item in extra { args.push(item.clone()) }
+    !(system("/usr/bin/open", move args) is .None)
+}
+
+priv fn stop(bundle: str, before: Vec<str>) needs { std.sys.Process, std.sys.Clock } {
+    for pid in processes(bundle) {
+        if before.contains(pid) { continue }
+        let _ = system("/bin/kill", ["-TERM", pid.clone()])
+        if !exited(pid, 30) {
+            let _ = system("/bin/kill", ["-KILL", pid.clone()])
+            let _ = exited(pid, 10)
+        }
+    }
+}
+
+priv struct Handoff { pid: str, nonce: str, background: bool, home: str, state: str }
+
+priv fn restart(move stage: release.StagedBundle, bundle: str, h: Handoff) -> u8
+    needs { std.sys.Fs, std.sys.FsSys, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.os.Libc, release.Darwin }
+{
+    let quit = exited(h.pid, 150)
+    if quit {
+        let before = processes(bundle)
+        let acknowledgment = "${h.state}/launched"
+        if open(bundle, h.home, h.background, ["--updated", h.nonce.clone()]) {
+            for _ in 0..300 {
+                if (std.sys.Fs.read_text(acknowledgment) ?? "") == h.nonce {
+                    release.discard(move stage) ?? ()
+                    return 0
+                }
+                std.sys.Clock.sleep(STEP)
+            }
+        }
+        stop(bundle, before)
+    }
+    let recovery = stage.stage_dir()
+    let restored = (try release.restore(mut stage)).is_ok()
+    release.discard(move stage) ?? ()
+    if !quit && !exited(h.pid, 100) { return error("running", "Knell did not quit") }
+    let extra: Vec<str> = if restored { ["--restored"] } else { ["--recovery", recovery] }
+    let _ = open(bundle, h.home, h.background, move extra)
+    1
+}
+
+priv fn install(cfg: release.Config, d: release.Download, args: Vec<str>, home: str) -> u8
+    needs { std.sys.Fs, std.sys.FsSys, std.sys.Process, std.sys.Random, std.sys.Clock, std.sys.Env, std.os.Libc, release.Darwin, std.sys.Stdio }
+{
+    let scratch = args[4]
+    let bundle = args[7]
+    if d.version() != args[8] || d.target().sha256 != args[9] {
+        return error("changed", "The release changed. Check again.")
+    }
+    if !updates.eligible(cfg, "si.wlkr.knell", bundle, true) || (std.sys.Fs.resolve(bundle) ?? "") != bundle {
+        return error("ineligible", "This copy cannot be replaced")
+    }
+    let stage = release.download_and_stage(cfg, d, bundle, scratch) catch {
+        e => { return error("stage", e.message()) }
+    }
+    output("{\"state\":\"staged\"}")
+    let input = (try std.sys.Stdio.read_all_bytes(256)).ok()
+    let line = if input is .Some(data) { (try data.to_str()).ok() ?? "" } else { "" }
+    let words = line.trim().split(" ")
+    if words.len() != 4 || words[0] != "APPLY" {
+        release.discard(move stage) ?? return error("cleanup", "Could not remove the staged update")
+        output("{\"state\":\"discarded\"}")
+        return 0
+    }
+    let outcome = release.apply(mut stage) catch {
+        e => {
+            let recovery = stage.stage_dir()
+            release.discard(move stage) ?? ()
+            if e is .Rollback { return error("recovery", recovery) }
+            return error("apply", e.message())
+        }
+    }
+    if outcome is .Applied {
+        output("{\"state\":\"applied\"}")
+        let h = Handoff {
+            pid: words[1].clone(), nonce: words[2].clone(), background: words[3] == "background",
+            home: home.clone(), state: args[10].clone(),
+        }
+        return restart(move stage, bundle, h)
+    }
+    release.discard(move stage) ?? ()
+    error("rolled_back", "The new version failed verification")
+}
+
+priv fn command(args: Vec<str>) -> u8
+    needs { std.sys.Fs, std.sys.FsSys, std.sys.Process, std.sys.Random, std.sys.Clock, std.sys.Env, std.os.Libc, release.Darwin, std.sys.Stdio }
+{
+    let staging = args.len() == 11 && args[0] == "stage"
+    if !staging && (args.len() != 7 || args[0] != "check") {
+        return error("usage", "check VERSION METHOD BUCKET SCRATCH SHA_OR_DASH RECEIPT_OR_DASH | stage adds BUNDLE EXPECTED_VERSION EXPECTED_SHA STATE")
+    }
+    let cfg = updates.config("knell", "stable", args[1]) ?? return error("invalid", "Invalid version")
+    let home = std.sys.Env.var("KNELL_HOME") ?? ""
+    let feed = std.sys.Env.var("KNELL_UPDATE_FEED") ?? ""
+    if home.len() > 0 && feed.starts_with("http://127.0.0.1:") {
+        cfg.allow_insecure_loopback = true
+        cfg.base_url = feed
+    }
+    let bucket = std.num.parse_u64(args[3]) ?? 100
+    if bucket >= 100 || !args[4].starts_with("/") { return error("invalid", "Invalid bucket or scratch path") }
+    let method = args[2]
+    if method != "direct" && method != "brew" && method != "unknown" { return error("invalid", "Invalid install method") }
+    let install_record = cfg.install(method, bucket.to_u8())
+    if args[5] != "-" { install_record.sha256 = .Some(args[5].clone()) }
+    let previous: Option<updates.Receipt> = .None
+    if args[6] != "-" {
+        previous = .Some(std.json.decode<updates.Receipt>(args[6]) ?? return error("invalid", "Invalid receipt"))
+    }
+    let offer = updates.check(cfg, install_record, args[4], previous) catch {
+        e => { return error("check", e.message()) }
+    }
+    if staging {
+        if offer.decision is .Install { download, .. } { return install(cfg, download, args, home) }
+        return error("changed", "The release changed. Check again.")
+    }
+    output("{\"receipt\":${std.json.encode(offer.receipt)},\"decision\":${offer.decision.value().encode()}}")
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.FsSys, std.sys.Host, release.DarwinSys, release.SystemDarwin, std.os.Libc, std.os.Argv } {
+        let pipe = std.sys.ignore_sigpipe_scoped() ?? return 1
+        let code = command(std.os.args())
+        pipe.restore()
+        code
+    }
+}

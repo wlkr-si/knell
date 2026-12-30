@@ -1,0 +1,10 @@
+Package {
+    name: "knell"
+    entry: "knell.main"
+    ffi: Ffi { symbols: [] }
+    caps: [.Clock, .Fs, .Env, .Process, .Random, .Stdio]
+    deps: [
+        Dep { name: "release", caps: [.Clock, .Fs, .Process, .Random], allow_ffi: true }
+        Dep { name: "updates", caps: [.Clock, .Fs, .Process, .Random], allow_ffi: true }
+    ]
+}

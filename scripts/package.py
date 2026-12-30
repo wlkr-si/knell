@@ -11,6 +11,9 @@ import tempfile
 from pathlib import Path
 
 
+HELPER = "Contents/Helpers/knell-update"
+
+
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
@@ -152,14 +155,16 @@ def validate(app, version, release):
     expected["CFBundleShortVersionString"] = version
     if metadata != expected or app.name != "Knell.app":
         sys.exit("The app does not match the current release metadata.")
-    if read("lipo", "-archs", app / "Contents/MacOS/Knell") != "arm64":
-        sys.exit("This release targets Apple silicon.")
+    for binary in ("Contents/MacOS/Knell", HELPER):
+        if read("lipo", "-archs", app / binary) != "arm64":
+            sys.exit("This release targets Apple silicon.")
     if release:
-        lines = signature(app)
-        if not (field(lines, "Authority").startswith("Developer ID Application: ")
-                and "runtime" in field(lines, "CodeDirectory v")
-                and field(lines, "Timestamp")):
-            sys.exit("A timestamped Developer ID signature with hardened runtime is required.")
+        for target in (app, app / HELPER):
+            lines = signature(target)
+            if not (field(lines, "Authority").startswith("Developer ID Application: ")
+                    and "runtime" in field(lines, "CodeDirectory v")
+                    and field(lines, "Timestamp")):
+                sys.exit("A timestamped Developer ID signature with hardened runtime is required.")
 
 
 def zip_app(app, output):
@@ -169,7 +174,8 @@ def zip_app(app, output):
 def verify_copy(app, folder, version, release):
     copy = folder / "Knell.app"
     validate(copy, version, release)
-    run("cmp", app / "Contents/MacOS/Knell", copy / "Contents/MacOS/Knell")
+    for binary in ("Contents/MacOS/Knell", HELPER):
+        run("cmp", app / binary, copy / binary)
     if release:
         run("xcrun", "stapler", "validate", copy)
         run("spctl", "--assess", "--type", "execute", "--verbose=2", copy)
@@ -249,7 +255,9 @@ def package(work, release, version, destination, direct=False):
             validate(app, version, False)
             run("ditto", app, work / "Knell.app")
             app = work / "Knell.app"
-            sign(app, identity, "--force", "--timestamp", "--options", "runtime")
+            options = ["--force", "--timestamp", "--options", "runtime"]
+            sign(app / HELPER, identity, *options, "--identifier", "si.wlkr.knell.update")
+            sign(app, identity, *options)
         elif os.environ.get("SIGNED_APP"):
             app = work / "Knell.app"
             run("ditto", os.environ["SIGNED_APP"], app)

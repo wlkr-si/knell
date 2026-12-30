@@ -22,10 +22,10 @@ Knell runs on Apple silicon Macs with macOS 15 or later. Both installation metho
 brew install --cask wlkr-si/tap/knell
 ```
 
-Choose **Knell → Check for Updates…**, right-click the menu bar bell, or click the version number. Knell checks GitHub for a newer stable release. You choose when to install it.
+Choose **Knell → Check for Updates…**, right-click the menu bar bell, or click the version number. Knell checks [wlkr.si](https://wlkr.si/release/knell/desktop/stable.json) for a newer version only when you ask.
 
-- **Direct download** — Choose **View release**, download the update, quit Knell and replace your copy in Applications.
-- **Homebrew** — Quit Knell and run `brew upgrade --cask wlkr-si/tap/knell`.
+- **Direct download** — Choose **Update**, then **Restart** when it is ready. Knell finishes or stops clicking before it can restart. If the new version doesn’t open, your previous copy comes back. Version 1.1.1 and earlier can’t do this. Install 1.2.0 over them once.
+- **Homebrew** — Knell shows the command. Quit Knell and run `brew upgrade --cask wlkr-si/tap/knell`.
 
 ### Windows
 
@@ -56,11 +56,11 @@ Run `./project bench` to measure local throughput and CPU time per pair without 
 
 ## Privacy and development
 
-The Mac permission grants broad control over other apps. Knell uses it to post mouse clicks. Windows uses the system SendInput API with your existing user permissions. Preferences stay on your computer. Knell contacts [GitHub Releases](https://github.com/wlkr-si/knell/releases/latest) only when you request an update check. The request sends no click history or settings. There is no telemetry, login item, or keyboard recording.
+The Mac permission grants broad control over other apps. Knell uses it to post mouse clicks. Windows uses the system SendInput API with your existing user permissions. Preferences stay on your computer. Knell uses the network only when you check for or install an update. The Mac app contacts wlkr.si and sends its version. The Windows app contacts [GitHub Releases](https://github.com/wlkr-si/knell/releases/latest). Neither request includes click history or settings. There is no telemetry, login item, or keyboard recording.
 
 ## Build on Mac
 
-Development uses Apple silicon, Xcode 27.2 with Swift 6.4, and [rustup](https://rustup.rs/) with the pinned Rust toolchain. The app uses Apple frameworks and the Rust standard library.
+Development uses Apple silicon, Xcode 27.2 with Swift 6.4, [rustup](https://rustup.rs/) with the pinned Rust toolchain and [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26). The app uses Apple frameworks and the Rust standard library. Blood builds the [updater](updater/README.md).
 
 ```sh
 git clone https://github.com/wlkr-si/knell.git
@@ -70,6 +70,8 @@ open "$HOME/Applications/Knell.app"
 ```
 
 This builds a local copy. If you have an Apple development certificate, use `CODE_SIGN_IDENTITY="Apple Development" ./project install` for a consistent signing identity across builds. macOS may ask you to renew permission after an ad hoc rebuild or a switch between local and public signing identities.
+
+The Mac app has commands for status, tests, pictures and updates. Run `Knell.app/Contents/MacOS/Knell help`.
 
 Run `./project check` for formatting, linting, property-list validation, and Swift type checking. Run `./project build` to produce `build/Knell.app` without installing it. See [Releases](docs/releasing.md) for versioning, signing and publication from a tag.
 

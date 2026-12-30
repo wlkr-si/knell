@@ -1,0 +1,16 @@
+namespace updates
+
+priv struct Identity { bundle: str, id: str, team: str }
+
+priv fn registered(app: str, channel: str) -> Option<Identity> {
+    if app == "knell" && (channel == "stable" || channel == "beta" || channel == "dev") {
+        return .Some(Identity { bundle: "Knell.app", id: "si.wlkr.knell", team: "QP9SJRTA44" })
+    }
+    if app == "pour" && (channel == "stable" || channel == "beta" || channel == "dev") {
+        return .Some(Identity { bundle: "Pour.app", id: "si.wlkr.pour", team: "QP9SJRTA44" })
+    }
+    if app == "shatter" && (channel == "stable" || channel == "beta" || channel == "dev") {
+        return .Some(Identity { bundle: "Shatter.app", id: "si.wlkr.shatter", team: "QP9SJRTA44" })
+    }
+    .None
+}

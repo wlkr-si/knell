@@ -30,7 +30,7 @@ final class Clicker {
             if oldValue.shortcut != settings.shortcut { bindShortcut() }
             if settings != oldValue, !busy {
                 message = nil
-                updates.reset()
+                updates.dismiss()
             }
         }
     }
@@ -54,7 +54,10 @@ final class Clicker {
     @ObservationIgnored private var nextCheck = ContinuousClock.now
     @ObservationIgnored private var nextDisplay = ContinuousClock.now
 
-    init(store: UserDefaults? = .standard) {
+    init(
+        store: UserDefaults? = Installation.home.map { UserDefaults(suiteName: $0.path + "/settings") }
+            ?? .standard
+    ) {
         self.store = store
         settings = Settings(store: store)
         keys.onToggle = { [weak self] in self?.toggleShortcut() }
@@ -62,6 +65,7 @@ final class Clicker {
     }
 
     var busy: Bool { phase != .idle }
+    var locked: Bool { busy || updates.restarting }
     var status: String {
         switch phase {
         case .idle:
@@ -143,7 +147,8 @@ final class Clicker {
     }
 
     func action() {
-        updates.reset()
+        guard !updates.restarting else { return }
+        updates.dismiss()
         if busy {
             stop()
             return
@@ -176,7 +181,8 @@ final class Clicker {
     }
 
     private func launch(test: Bool) {
-        updates.reset()
+        guard !updates.restarting else { return }
+        updates.dismiss()
         if !test {
             guard CGPreflightPostEventAccess() else {
                 stop()
@@ -318,7 +324,7 @@ final class Clicker {
     }
 
     func close() {
-        updates.reset()
+        updates.cancel()
         stop()
         keys.close()
     }

@@ -1,13 +1,13 @@
 # Knell releases
 
-Knell reads its marketing version from `Cargo.toml`. The builder writes it to `CFBundleShortVersionString` in the app. The panel, About window and update checker use the bundle value. Stable GitHub tags must match `vMAJOR.MINOR.PATCH`. The checker compares the three numbers in order and skips drafts and prereleases.
+Knell reads its marketing version from `Cargo.toml`. The builder writes it to `CFBundleShortVersionString` in the app. The panel, About window and updater use the bundle value. Stable GitHub tags must match `vMAJOR.MINOR.PATCH`. The Mac app reads the [WLKR.SI feed](https://wlkr.si/release/knell/desktop/stable.json). The Windows app reads GitHub and skips drafts and prereleases.
 
 ## Prepare the build
 
 1. Set the new version in `Cargo.toml`, regenerate `Cargo.lock` with `cargo generate-lockfile --offline`, and increment `CFBundleVersion` in `macos/Info.plist`.
 2. Write `docs/releases/<version>.md` with the platform, installation instructions, changes and any limitations. Refresh screenshots if the interface has changed.
-3. On an Apple silicon Mac, run `./project version`, `./project check` and `./project bench`. Use **Test** in the app. Verify the update menu and the default shortcut while idle.
-4. Use `./project package` to inspect a local build. It requires Python 3, Xcode and [uv](https://docs.astral.sh/uv/). The disk image builder runs through `uvx` at a pinned version. Keep the files under `build/local` on your Mac.
+3. On an Apple silicon Mac, run `./project version`, `./project check` and `./project bench`. Use **Test** in the app. Rehearse an update and a restart with a [disposable copy](../updater/README.md#rehearse-safely). Verify the update menu and the default shortcut while idle.
+4. Use `./project package` to inspect a local build. It requires Python 3, Xcode, [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26) and [uv](https://docs.astral.sh/uv/). The disk image builder runs through `uvx` at a pinned version. Keep the files under `build/local` on your Mac.
 
 ## Prepare Mac signing once
 
@@ -74,6 +74,18 @@ python3 scripts/release/pre-push.py --stage v1.1.0
 ```
 
 After publication, download the four files and `SHA256SUMS` from the public release in a fresh directory and run `shasum -a 256 -c SHA256SUMS`. Check the extracted Mac app with `xcrun stapler validate` and `spctl --assess --type execute --verbose=2`. The cask and studio website have their own release procedures.
+
+## Update feed
+
+Every stable Mac release goes on the WLKR.SI feed after the Homebrew cask is current. Installed copies see nothing until then. From the studio’s release checkout, preview, publish and verify the published tag.
+
+```sh
+./wlkr-release publish knell --tag v1.2.0 --dry-run --json
+./wlkr-release publish knell --tag v1.2.0 --json
+./wlkr-release verify knell --json
+```
+
+An update must open and report back within 30 seconds or Knell restores the previous version. Keep the `--updated` launch argument working in every release.
 
 ## Homebrew and the website
 

@@ -4,6 +4,9 @@ import SwiftUI
 @main
 enum KnellApp {
     static func main() {
+        signal(SIGPIPE, SIG_IGN)
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if Command.handles(arguments) { Command.run(arguments) }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
@@ -17,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var item: NSStatusItem?
     private let actionItem = NSMenuItem(title: "", action: #selector(primary), keyEquivalent: "r")
     private var permissionTimer: Timer?
+    private var control: Control?
+    private let arguments = CommandLine.arguments
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         makeMenus()
@@ -40,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.setContentSize(host.fittingSize)
         window.initialFirstResponder = nil
         window.center()
-        window.setFrameAutosaveName("Knell")
+        if Installation.home == nil { window.setFrameAutosaveName("Knell") }
         window.delegate = self
         panel = window
         clicker.window = window
@@ -54,8 +59,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         clicker.refreshAccess()
         updateStatus()
         observeSession()
-        window.makeKeyAndOrderFront(nil)
+        if arguments.contains("--background") {
+            window.orderBack(nil)
+        } else {
+            window.makeKeyAndOrderFront(nil)
+        }
         window.makeFirstResponder(nil)
+        clicker.updates.launched(arguments)
+        control = Control(clicker: clicker)
     }
 
     private func observeSession() {
@@ -79,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func interrupted(_ notification: Notification) { clicker.stop() }
 
     func applicationWillTerminate(_ notification: Notification) {
+        control?.close()
         clicker.close()
         permissionTimer?.invalidate()
         if let item { NSStatusBar.system.removeStatusItem(item) }
@@ -115,7 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             let menu = NSMenu()
             menu.addItem(command("Show Knell", #selector(show)))
             menu.addItem(command("Test Clicks", #selector(test)))
-            menu.addItem(command("Check for Updates…", #selector(checkForUpdates)))
+            menu.addItem(command(clicker.updates.menu, #selector(update)))
             menu.addItem(.separator())
             menu.addItem(
                 command("Quit Knell", #selector(NSApplication.terminate(_:)), "q", responder: true))
@@ -172,16 +184,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if item.action == #selector(primary) {
             return clicker.busy || !clicker.access || clicker.inputIssue == nil
         }
-        if item.action == #selector(checkForUpdates) {
-            return !clicker.busy && clicker.inputIssue == nil && clicker.updates.status != .checking
+        if item.action == #selector(update) {
+            item.title = clicker.updates.menu
+            return !clicker.busy && clicker.inputIssue == nil && !clicker.updates.working
         }
         return true
     }
 
-    @objc private func checkForUpdates() {
-        guard !clicker.busy else { return }
+    @objc private func update() {
+        guard !clicker.locked else { return }
         show()
-        clicker.updates.check()
+        let updates = clicker.updates
+        switch updates.status {
+        case .available: updates.install()
+        case .ready: updates.restart()
+        case .manual:
+            if let url = updates.notes { NSWorkspace.shared.open(url) }
+        default: updates.reveal()
+        }
+    }
+
+    @objc private func about() {
+        let link = NSAttributedString(
+            string: "WLKR.SI ↗",
+            attributes: [
+                .link: URL(string: "https://wlkr.si") as Any,
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            ])
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: link])
+        NSApp.activate()
     }
 
     @objc private func help() {
@@ -216,10 +247,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return submenu
         }
         let app = menu("Knell")
-        app.addItem(
-            command(
-                "About Knell", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), responder: true))
-        app.addItem(command("Check for Updates…", #selector(checkForUpdates)))
+        app.addItem(command("About Knell", #selector(about)))
+        app.addItem(command("Check for Updates…", #selector(update)))
         app.addItem(.separator())
         let services = NSMenu(title: "Services")
         app.addItem(withTitle: "Services", action: nil, keyEquivalent: "").submenu = services

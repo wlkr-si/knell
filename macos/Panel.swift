@@ -13,11 +13,11 @@ struct Panel: View {
             header
                 .padding(.bottom, 13)
             Rate(settings: $clicker.settings, draft: $clicker.rateDraft)
-                .disabled(clicker.busy)
+                .disabled(clicker.locked)
                 .padding(.horizontal, 3)
             controls
                 .padding(.top, 20)
-                .disabled(clicker.busy)
+                .disabled(clicker.locked)
             ClickDetail(clicker: clicker)
                 .monospacedDigit()
                 .font(.system(size: 12.5))
@@ -46,26 +46,34 @@ struct Panel: View {
                 .tracking(-0.7)
                 .accessibilityAddTraits(.isHeader)
             Button {
-                clicker.updates.check()
+                clicker.updates.reveal()
             } label: {
-                Text("v\(clicker.updates.version)")
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(finish.muted)
-                    .padding(.horizontal, 6)
-                    .frame(height: 21)
-                    .background(
-                        finish.text.opacity(versionHovered ? 0.12 : (finish.dark ? 0.07 : 0.045)),
-                        in: RoundedRectangle(cornerRadius: 6)
-                    )
-                    .frame(minWidth: 44, minHeight: 32)
-                    .contentShape(Rectangle())
+                HStack(spacing: 5) {
+                    Text("v\(clicker.updates.version)")
+                    if clicker.updates.pendingVersion != nil {
+                        Circle().fill(finish.orange).frame(width: 5, height: 5)
+                    }
+                }
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(finish.muted)
+                .padding(.horizontal, 6)
+                .frame(height: 21)
+                .background(
+                    finish.text.opacity(versionHovered ? 0.12 : (finish.dark ? 0.07 : 0.045)),
+                    in: RoundedRectangle(cornerRadius: 6)
+                )
+                .frame(minWidth: 44, minHeight: 32)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { versionHovered = $0 }
-            .disabled(clicker.busy || clicker.inputIssue != nil || clicker.updates.status == .checking)
+            .disabled(clicker.locked || clicker.inputIssue != nil || clicker.updates.status == .checking)
             .accessibilityLabel("Check for updates")
-            .accessibilityValue("Version \(clicker.updates.version)")
-            .help("Check for updates on GitHub")
+            .accessibilityValue(
+                clicker.updates.pendingVersion.map { "Version \(clicker.updates.version), \($0) available" }
+                    ?? "Version \(clicker.updates.version)"
+            )
+            .help("Check for updates")
             Spacer()
             HStack(spacing: 7) {
                 Circle()
@@ -233,7 +241,7 @@ struct Panel: View {
                 .frame(width: 99, height: 41)
             }
             .buttonStyle(Tactile())
-            .disabled(clicker.busy || clicker.inputIssue != nil)
+            .disabled(clicker.locked || clicker.inputIssue != nil)
             .accessibilityLabel("Test clicks inside Knell")
             .help("Try your settings inside Knell for up to three seconds")
             Button {
@@ -262,7 +270,10 @@ struct Panel: View {
                 .frame(height: 41)
             }
             .buttonStyle(Tactile(kind: clicker.busy ? .stop : .primary))
-            .disabled(!clicker.busy && clicker.access && clicker.inputIssue != nil)
+            .disabled(
+                clicker.updates.restarting
+                    || (!clicker.busy && clicker.access && clicker.inputIssue != nil)
+            )
             .help(
                 clicker.busy
                     ? "Stop now"
@@ -285,26 +296,63 @@ private struct ClickDetail: View {
     let clicker: Clicker
 
     var body: some View {
-        switch clicker.inputIssue == nil ? clicker.updates.status : .idle {
-        case .idle: Text(clicker.detail)
-        case .checking: Text("Checking for updates…")
-        case .current: Text("Knell \(clicker.updates.version) is up to date.")
-        case .available(let version, let url):
-            HStack(spacing: 6) {
-                Text("Knell \(version) is available.")
-                Link("View release ↗", destination: url)
-                    .underline()
-                    .accessibilityLabel("View Knell \(version) on GitHub")
+        let updates = clicker.updates
+        if !clicker.busy, clicker.inputIssue == nil, updates.shown, let message = updates.message {
+            switch updates.status {
+            case .brew:
+                VStack(spacing: 2) {
+                    Text(message)
+                    HStack(spacing: 8) {
+                        Text(Updates.command)
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                        Button("Copy") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(Updates.command, forType: .string)
+                        }
+                        .accessibilityLabel("Copy Homebrew command")
+                    }
+                }
+                .buttonStyle(Inline(height: 18))
+            default:
+                HStack(spacing: 10) {
+                    Text(message)
+                    actions(updates)
+                }
+                .buttonStyle(Inline())
+                .help(updates.fault ?? "")
             }
-        case .unpublished: Text("No public releases yet.")
-        case .offline: Text("You’re offline. Reconnect to check for updates.")
-        case .limited: Text("GitHub is limiting requests. Try again later.")
+        } else {
+            Text(clicker.detail)
+        }
+    }
+
+    @ViewBuilder private func actions(_ updates: Updates) -> some View {
+        switch updates.status {
+        case .available:
+            Button("Update") { updates.install() }
+            release(updates)
+        case .downloading:
+            Button("Cancel") { updates.cancel() }
+        case .ready:
+            Button("Restart") { updates.restart() }
+            Button("Cancel") { updates.cancel() }
+        case .manual: release(updates)
         case .failed:
-            HStack(spacing: 6) {
-                Text("Couldn’t check for updates.")
-                Button("Try again") { clicker.updates.check() }
-                    .buttonStyle(.link)
+            Button("Try again") { updates.check() }
+        case .recovery(let path):
+            Button("Show") {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
             }
+        default: EmptyView()
+        }
+    }
+
+    @ViewBuilder private func release(_ updates: Updates) -> some View {
+        if let url = updates.notes {
+            Link("View release ↗", destination: url)
+                .underline()
+                .accessibilityLabel("View this release on GitHub")
         }
     }
 }

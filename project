@@ -7,6 +7,9 @@ if [[ -x "${CARGO_HOME:-$HOME/.cargo}/bin/rustup" ]]; then
 fi
 
 export MACOSX_DEPLOYMENT_TARGET=15.0
+blood="$(command -v blood || true)"
+[[ -n "$blood" ]] || blood="$HOME/.local/bin/blood"
+[[ -x "$blood" ]] || blood="$HOME/.blood/bin/blood"
 target="$(uname -m)-apple-macos${MACOSX_DEPLOYMENT_TARGET}"
 swift_flags=(-parse-as-library -swift-version 6 -default-isolation MainActor
              -enable-upcoming-feature NonisolatedNonsendingByDefault
@@ -18,7 +21,16 @@ version() {
     cargo metadata --no-deps --locked --offline --format-version 1 | plutil -extract packages.0.version raw -o - -
 }
 
+need_blood() {
+    if [[ ! -x "$blood" ]]; then
+        printf 'Install Blood 0.0.26 from https://github.com/anomalyco/blood/releases/tag/v0.0.26 first.\n' >&2
+        exit 1
+    fi
+}
+
 check() {
+    need_blood
+    (cd updater && "$blood" check && "$blood" lint >/dev/null)
     cargo fmt --check
     CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo clippy --locked --offline --all-targets -- -D warnings
     plutil -lint macos/Info.plist
@@ -41,9 +53,11 @@ bench() {
 
 build() {
     local release_version
+    need_blood
     release_version="$(version)"
     cargo build --release --locked --offline
-    mkdir -p build/Knell.iconset "$app/Contents/MacOS" "$app/Contents/Resources"
+    mkdir -p build/Knell.iconset "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
+    (cd updater && "$blood" build knell.main --opt 2 -o "$OLDPWD/$app/Contents/Helpers/knell-update")
     xcrun swiftc "${swift_flags[@]}" macos/Mark.swift scripts/Icon.swift -o build/icon
     build/icon build/Knell.iconset
     iconutil -c icns build/Knell.iconset -o "$app/Contents/Resources/Knell.icns"
@@ -52,8 +66,13 @@ build() {
         -import-objc-header include/knell.h macos/*.swift \
         "${CARGO_TARGET_DIR:-target}/release/libknell.a" -framework Carbon -framework AppKit \
         -framework CoreGraphics -o "$app/Contents/MacOS/Knell"
+    ditto LICENSE "$app/Contents/Resources/LICENSE"
+    ditto updater/release/LICENSE "$app/Contents/Resources/LICENSE.release"
+    ditto updater/release/LICENSE.spaceman "$app/Contents/Resources/LICENSE.spaceman"
+    codesign --force --options runtime --timestamp=none --identifier si.wlkr.knell.update \
+        --sign "${CODE_SIGN_IDENTITY:--}" "$app/Contents/Helpers/knell-update"
     codesign --force --options runtime --timestamp=none --sign "${CODE_SIGN_IDENTITY:--}" "$app"
-    codesign --verify --strict --verbose=2 "$app"
+    codesign --verify --deep --strict --verbose=2 "$app"
     printf 'Built %s/%s\n' "$PWD" "$app"
 }
 

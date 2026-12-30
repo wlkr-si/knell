@@ -1,0 +1,52 @@
+namespace updates
+
+pub const STARTUP_NS: u64 = 10000000000
+pub const INTERVAL_NS: u64 = 3600000000000
+pub const SITE: str = "https://wlkr.si"
+
+pub fn config(app: str, channel: str, version: str) -> release.Config fails { release.Fault } {
+    let .Some(entry) = registered(app, channel) else { fail .WrongTarget }
+    if !release.is_version(version) { fail .Version }
+    release.Config {
+        base_url: "https://wlkr.si/release",
+        app: app.clone(),
+        artifact: "desktop",
+        channel: channel.clone(),
+        version: version.clone(),
+        target: release.current_target(),
+        bundle_name: entry.bundle,
+        signing: release.SigningPolicy.Notarized { bundle_id: entry.id, team_id: entry.team },
+    }
+}
+
+pub fn eligible(c: release.Config, bundle_id: str, path: str, replaceable: bool) -> bool {
+    replaceable && c.signing.bundle_id() == bundle_id && path.starts_with("/") &&
+    !path.starts_with("/System/") && !path.contains("/AppTranslocation/") &&
+    path.ends_with("/${c.bundle_name}") && release.is_version(c.version)
+}
+
+pub fn action(state: release.Status) -> str {
+    match state {
+        .Idle | .UpToDate => "Check",
+        .Checking | .Downloading { .. } => "",
+        .Available(_) => "Update",
+        .ReadyToRestart { .. } => "Restart",
+        .Notify { .. } => "View release",
+        .SwitchChannel { .. } => "Review switch",
+        .Error(_) => "Retry",
+    }
+}
+
+pub fn note(state: release.Status, current: str) -> str {
+    match state {
+        .Idle => current.clone(),
+        .Checking => "Checking…",
+        .UpToDate => "Up to date · $current",
+        .Available(download) => "${download.version()} available",
+        .Downloading { .. } => "Downloading…",
+        .ReadyToRestart { version } => "Ready · $version",
+        .Notify { message } => message.clone(),
+        .SwitchChannel { channel } => "Switch to $channel",
+        .Error(e) => e.message.clone(),
+    }
+}

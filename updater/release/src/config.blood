@@ -1,0 +1,151 @@
+namespace release
+
+@derive(std.Eq)
+pub enum SigningPolicy {
+    Notarized { bundle_id: str, team_id: str },
+    Requirement { bundle_id: str, designated: str },
+}
+
+pub fn SigningPolicy.bundle_id(p: SigningPolicy) -> str {
+    match p {
+        .Notarized { bundle_id, .. } => bundle_id.clone(),
+        .Requirement { bundle_id, .. } => bundle_id.clone(),
+    }
+}
+
+pub fn SigningPolicy.requirement(p: SigningPolicy) -> str {
+    match p {
+        .Notarized { bundle_id, team_id } =>
+            "anchor apple generic and identifier \"$bundle_id\" and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$team_id\" and notarized",
+        .Requirement { designated, .. } => designated.clone(),
+    }
+}
+
+pub fn SigningPolicy.validate(p: SigningPolicy) fails { Fault } {
+    match p {
+        .Notarized { bundle_id, team_id } => {
+            if !is_bundle_id(bundle_id) { fail .BundleId }
+            if !is_team_id(team_id) { fail .Malformed }
+        }
+        .Requirement { bundle_id, designated } => {
+            if !is_bundle_id(bundle_id) { fail .BundleId }
+            if !is_designated_requirement(designated) { fail .Malformed }
+        }
+    }
+}
+
+@derive(std.Eq)
+pub struct ParsedBaseUrl {
+    pub scheme: str,
+    pub host: str,
+    pub port: Option<u16>,
+    pub origin: str,
+    pub path: str,
+    pub normalized: str,
+}
+
+@derive(std.Eq)
+pub struct Config {
+    pub base_url: str,
+    pub app: str,
+    pub artifact: str,
+    pub channel: str,
+    pub version: str,
+    pub target: str,
+    pub signing: SigningPolicy,
+    pub bundle_name: str = "",
+    pub allow_insecure_loopback: bool = false,
+    pub max_archive_bytes: u64 = MAX_ARCHIVE_BYTES,
+}
+
+pub fn current_target() -> str {
+    let os = match std.os.target() {
+        .MacOs => "macos",
+        .Linux => "linux",
+        .Windows => "windows",
+        .Wasm => return "wasm32",
+    }
+    let arch = match std.os.host_cpu() {
+        .Aarch64 => "arm64",
+        .X86_64 => "x64",
+    }
+    "$os-$arch"
+}
+
+priv fn is_loopback_host(host: str) -> bool {
+    host == "localhost" || host == "127.0.0.1" || host == "[::1]"
+}
+
+priv fn raw_base_path(raw: str) -> str fails { Fault } {
+    let sep = raw.find("://") ?? fail .Malformed
+    let after = sep + 3
+    let rest = raw[after..raw.len()].clone()
+    let end = rest.find("/") ?? rest.len()
+    let authority = rest[0..end].clone()
+    if authority.len() == 0 || authority.contains("@") || authority.ends_with(":") {
+        fail .Malformed
+    }
+    rest[end..rest.len()].clone()
+}
+
+pub fn parse_base_url(raw: str, allow_insecure_loopback: bool) -> ParsedBaseUrl fails { Fault } {
+    if raw.len() == 0 || raw.len() > 1024 || has_control(raw, true, true)
+        || raw.contains("\\") || raw.contains("?") || raw.contains("#") {
+        fail .Malformed
+    }
+    let raw_path = raw_base_path(raw)?
+    let path = normalize_base_path(raw_path)?
+    let u = std.url.parse(raw) ?? fail .Malformed
+    if u.userinfo.len() != 0 || !(u.query is .None) || !(u.fragment is .None) {
+        fail .Malformed
+    }
+    if u.host.len() == 0 || u.host.contains("@") { fail .Malformed }
+    let scheme_ok = if u.scheme == "https" {
+        true
+    } else if u.scheme == "http" && allow_insecure_loopback && is_loopback_host(u.host) {
+        true
+    } else {
+        false
+    }
+    if !scheme_ok { fail .Malformed }
+    if u.port is .Some(p) && p == 0 { fail .Malformed }
+    if normalize_base_path(u.path)? != path { fail .Malformed }
+    let origin = if u.port is .Some(p) {
+        "${u.scheme}://${u.host}:$p"
+    } else {
+        "${u.scheme}://${u.host}"
+    }
+    let normalized = "$origin$path"
+    ParsedBaseUrl {
+        scheme: u.scheme.clone(),
+        host: u.host.clone(),
+        port: u.port,
+        origin,
+        path,
+        normalized,
+    }
+}
+
+pub fn Config.validate(c: Config) -> ParsedBaseUrl fails { Fault } {
+    let base = parse_base_url(c.base_url, c.allow_insecure_loopback)?
+    if !is_name(c.app) || !is_name(c.artifact) || !is_name(c.channel) { fail .Malformed }
+    if !is_version(c.version) { fail .Version }
+    if !is_target_name(c.target) { fail .WrongTarget }
+    c.signing.validate()?
+    if c.bundle_name.len() != 0 && !is_bundle_name(c.bundle_name) { fail .Path }
+    if c.max_archive_bytes < 22 || c.max_archive_bytes > MAX_ARTIFACT_SIZE { fail .Size }
+    base
+}
+
+pub fn Config.user_agent(c: Config) -> str {
+    "${c.app}/${c.channel}/${c.version}"
+}
+
+pub fn Config.install(c: Config, distribution: str, rollout_bucket: u8) -> Install {
+    Install {
+        version: c.version.clone(),
+        target: c.target.clone(),
+        distribution: distribution.clone(),
+        rollout_bucket,
+    }
+}
