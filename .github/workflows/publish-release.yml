@@ -1,0 +1,69 @@
+name: Publish release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable tag, such as v1.2.0
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: knell-feed
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'wlkr-si/knell' && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 15
+    environment: release
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - name: Verify the release and publish the feed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${TAG#v}"
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$TAG" ]]
+          mkdir "$RUNNER_TEMP/feed"
+          cd "$RUNNER_TEMP/feed"
+          zip="Knell-$version-macos-arm64.zip"
+          dmg="Knell-$version-macos-arm64.dmg"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$zip" --pattern "$dmg" --pattern SHA256SUMS
+          shasum -a 256 --ignore-missing -c SHA256SUMS
+          ditto -x -k "$zip" app
+          team='anchor apple generic and certificate leaf[subject.OU] = "QP9SJRTA44" and notarized'
+          codesign --verify --deep --strict -R="identifier \"si.wlkr.knell\" and $team" app/Knell.app
+          codesign --verify --strict -R="identifier \"si.wlkr.knell.dmg\" and $team" "$dmg"
+          [[ "$(plutil -extract CFBundleShortVersionString raw app/Knell.app/Contents/Info.plist)" == "$version" ]]
+          curl -qfsS https://wlkr.si/release/client.sh -o client.sh
+          printf '%s  client.sh\n' b4fd62c16f274b6a0a13f1d9cacd39bcb67b5593ea65ff930fe5339380b64711 | shasum -a 256 -c -
+          jq -n --arg version "$version" '{
+            channel: "stable", version: $version, rollout_percent: 100,
+            notes_url: ("https://github.com/wlkr-si/knell/releases/tag/v" + $version),
+            distributions: [
+              {kind: "direct"},
+              {kind: "brew", cask: "wlkr-si/tap/knell", command: "brew upgrade --cask wlkr-si/tap/knell"}
+            ]
+          }' > release.json
+          sh client.sh publish --app knell --artifact desktop --release release.json \
+            --target "macos-arm64=$zip=Knell.zip" --target "macos-arm64-dmg=$dmg=Knell.dmg" \
+            --verify-downloads --json
+          gh api repos/wlkr-si/homebrew-tap/contents/Casks/knell.rb -H 'Accept: application/vnd.github.raw' > knell.rb
+          digest="$(shasum -a 256 "$zip" | cut -d ' ' -f 1)"
+          if grep -Fxq "  version \"$version\"" knell.rb && grep -Fxq "  sha256 \"$digest\"" knell.rb; then
+            sh client.sh distribution --app knell --artifact desktop --channel stable \
+              --entry "{\"kind\":\"brew\",\"version\":\"$version\"}" --json
+          else
+            echo "Homebrew still has an older version. Run this workflow again after updating the cask."
+          fi

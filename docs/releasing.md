@@ -77,11 +77,18 @@ After publication, download the four files and `SHA256SUMS` from the public rele
 
 ## Update feed
 
-Every stable Mac release goes on the WLKR.SI feed after the Homebrew cask is current. Installed copies see nothing until then. From the studio’s release checkout, preview, publish and verify the published tag.
+The Release workflow starts [Publish release](../.github/workflows/publish-release.yml) as its last step. That job checks the published Mac files again, then puts the version on the feed through GitHub’s short-lived identity token. No release secret is stored. Direct installs can then update. Homebrew copies wait until the cask has the same version and hash.
+
+After pushing the cask, run the job again to tell Homebrew copies.
 
 ```sh
-./wlkr-release publish knell --tag v1.2.0 --dry-run --json
-./wlkr-release publish knell --tag v1.2.0 --json
+gh workflow run publish-release.yml --repo wlkr-si/knell --ref main -f tag="v$version"
+```
+
+Repeating it for the same release changes nothing. If the job is unavailable, publish from the studio’s release checkout. Add `--dry-run` to preview.
+
+```sh
+./wlkr-release publish knell --tag "v$version" --json
 ./wlkr-release verify knell --json
 ```
 

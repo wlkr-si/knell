@@ -43,6 +43,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -67,5 +68,9 @@ jobs:
           SHA_ARM64: ${{ needs.arm64.outputs.digest }}
       - name: Publish the complete verified release
         run: python3 scripts/release/publish.py publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Start the WLKR.SI feed publication
+        run: gh workflow run publish-release.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$GITHUB_REF_NAME"
         env:
           GH_TOKEN: ${{ github.token }}
