@@ -77,7 +77,7 @@ After publication, download the four files and `SHA256SUMS` from the public rele
 
 ## Update feed
 
-The Release workflow starts [Publish release](../.github/workflows/publish-release.yml) as its last step. That job checks the published Mac files again, then puts the version on the feed through GitHub’s short-lived identity token. No release secret is stored. Direct installs can then update. Homebrew copies wait until the cask has the same version and hash.
+The Release workflow starts [Publish release](../.github/workflows/publish-release.yml) as its last step. Signatures and tickets were already verified on a Mac in that workflow. This job checks the published files against `SHA256SUMS`, then puts the version on the feed through GitHub’s short-lived identity token. No release secret is stored. Direct installs can then update. Homebrew copies wait until the cask has the same version and hash.
 
 After pushing the cask, run the job again to tell Homebrew copies.
 
